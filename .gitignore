@@ -1,0 +1,30 @@
+node_modules/
+
+# Made by the tests and the style studies
+/test/tmp/
+/test/*.html
+
+# Working pictures and models. Many show or come from other people's images, which are not ours to share.
+/docs/*
+!/docs/base/
+/docs/base/*
+!/docs/base/costumes-gear.png
+
+# Blender scripts: Blender asks for a GPL-compatible license on published scripts that use its Python API, and the GPL allows selling.
+# The app does not need them; the finished bodies are in src/skin2/looks/.
+*.py
+__pycache__/
+/src/base/*
+!/src/base/README.md
+/src/body2/*
+!/src/body2/flag.js
+!/src/body2/warp.js
+/src/skin2/model/
+
+# Old study page that shows other people's photos
+/src/sample/
+
+# Local only
+/.claude/
+/example.js
+.env*

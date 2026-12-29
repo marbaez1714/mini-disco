@@ -1,0 +1,13 @@
+import { drawThumb } from '../src/thumbs.js';
+import { POSES, STAND } from '../src/poses.js';
+import { MORE } from '../src/poses-more.js';
+import { Rig, unclip } from '../src/rig.js';
+import { WARDROBE, TYPES } from '../src/wardrobe.js';
+const q = new URLSearchParams(location.search), base = { hair: 'crop', hat: null, top: 'shirt', bottom: 'trousers', shoes: 'boots', extra: null, build: 'average' };
+const colors = { skin: 's3', hair: 'h2', hat: 'olive', top: 'denim', bottom: 'olive', shoes: 'brick', extra: 'mustard' };
+const add = (name, o) => { const f = document.createElement('figure'), c = document.createElement('canvas'); drawThumb(c, { outfit: base, colors, ...o }); f.append(c, name); document.body.append(f); };
+const settled = (p) => { const r = new Rig().set(p); unclip(r); return r.get(); };
+if (q.get('v') === 'more') for (const k in MORE) for (const yaw of [0.5, 1.57]) add(k, { pose: settled(MORE[k].pose), yaw });
+else if (q.get('v') === 'poses') for (const k in POSES) for (const yaw of [0.2, 1.57]) add(k, { pose: POSES[k].pose, yaw });
+else if (q.get('v') === 'wear') for (const t of TYPES) for (const i in WARDROBE[t].items) for (const yaw of [0.35, 2.7]) add(i, { outfit: { ...base, [t]: i }, yaw });
+else for (const i of Object.keys(POSES)) for (const b of ['skirt', 'trousers']) add(i, { outfit: { ...base, bottom: b, top: b === 'skirt' ? 'jacket' : 'coat', hat: b === 'skirt' ? 'cap' : 'hardhat', shoes: b === 'skirt' ? 'tall' : 'boots', extra: b === 'skirt' ? 'satchel' : 'case', build: b === 'skirt' ? 'slim' : 'stocky' }, pose: POSES[i].pose, yaw: 0.6 });

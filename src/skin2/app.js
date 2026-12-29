@@ -1,0 +1,789 @@
+// Mini Muster with the skinned body (what opens by default): one continuous mesh on a skeleton, posed by dragging hands, feet,
+// head and hips, in the clothes of costumes.js and with the props of props.js. The classic app (src/classic.js) is untouched and runs with ?classic=1.
+import manifold from 'manifold-3d';
+import wasm from 'manifold-3d/manifold.wasm';
+import * as THREE from 'three';
+import { buildStl, EYE_H } from '../solid.js';
+import { solidify } from '../skin/mesh.js';
+import { Body, GLOW, LBS, LOOK, LOOK_KEY, LOOKS } from './body.js';
+import { GARMENTS, SLOTS, tidy } from './costumes.js';
+import { BONES_OF, grab, handleAt, HANDLES, noHandle, turnPart } from './drag.js';
+import { handColour, PROP_COLOURS } from './colours.js';
+import { LEVELS, LIMB_WEAR, LIMBS, limbsOf, mirrored, withLimb } from './limbs.js';
+import { MODES } from './modes.js';
+import { noisy } from './noise.js';
+import { copyPose, likePose, mirror, Poser, samePose } from './pose.js';
+import { fitting, HANDS, heldAs, holdAll, PROPS, tidyHold, unwebbed, WEB } from './props.js';
+import { baked, land, library, libraryLater } from './retarget.js';
+import { FIRST, FLOOR, Painter, STYLES } from './shaders.js';
+import { play, sound } from '../sound.js';
+import { sameShape, SHAPE, tidyShape } from './shape.js';
+import { drive, recipes } from './recipes.js';
+import css from './app.css';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const press = (b, on) => (b.setAttribute('aria-pressed', on), b);
+const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+/** A button with a picture (bake-pictures.mjs) and a name under it. `key`: which picture; without one it shows an empty spot. */
+const PICTURES = typeof BAKED_PICTURES !== 'undefined' ? BAKED_PICTURES : {};
+const picture = (key) => (PICTURES[key] ? el('img', { src: `data:image/png;base64,${PICTURES[key]}`, alt: '', draggable: false }) : el('i', { className: 'nil' }));
+const tile = (label, key) => el('button', { className: 'pick' }, picture(key), el('span', { textContent: label }));
+
+// --- the body ------------------------------------------------------------------------------------------------------
+const body = new Body(), poser = new Poser(body), mesh = body.makeMesh(), plain = body.base;
+const own = typeof BAKED_POSES !== 'undefined' && !LBS ? baked(body, BAKED_POSES[LOOK]) : library(poser), STAND = own.stand;      // see build.mjs
+let lib = own;      // the poses of the body in the proportions it has now: see refit
+// each body keeps its own pose (the hip height differs)
+const KEY = 'mini-muster-skin-2-' + LOOK;
+const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
+const valid = (p) => p?.root?.length === 3 && body.names.every((n) => p.q?.[n]?.length === 4 && p.q[n].every(Number.isFinite));
+const saved = read(KEY);
+let pose = valid(saved?.pose) ? saved.pose : copyPose(STAND), name = saved?.name || 'Figure';
+body.set(pose);
+if (saved?.shape) refit(saved.shape);
+// clothes: &wear=tshirt,shorts in the address, else the last choice; nothing to start with
+const WEAR_KEY = 'mini-muster-skin-wear', asked = new URLSearchParams(location.search).get('wear');
+body.wear(asked === null ? read(WEAR_KEY) : asked.split(',')); if (body.base !== plain) { rebuilt(); if (!valid(saved?.pose)) body.set(pose = copyPose(lib.stand)); }
+// a whole outfit (the hazmat suit) takes the place of all other clothes; what was worn before comes back when it is taken off
+const UNDER_KEY = 'mini-muster-skin-wear-under', outfitOn = () => body.wearing.some((x) => GARMENTS[x].slot === 'outfit');
+let under = tidy([read(UNDER_KEY) ?? []].flat());
+// props and how they are held: &props=mug:rim,stick in the address (left hand, right hand; either may be empty), else the last choice
+const PROPS_KEY = 'mini-muster-skin-props', askedProps = new URLSearchParams(location.search).get('props')?.split(',');
+let holding = tidyHold(askedProps ? { l: askedProps[0], r: askedProps[1] } : read(PROPS_KEY));
+
+/** Other proportions for the body, and everything that was worked out on the old one. The poses are worked out as they are needed. */
+function refit(shape) {
+  body.reshape(shape); rebuilt();
+}
+/** The body has other bones than before: by its proportions, or by a costume with a build of its own (`frame` in modes.js). */
+function rebuilt() { poser.measure(); lib = Object.keys(body.shape).length || body.base !== plain ? libraryLater(new Poser(new Body(body.shape, body.wearing))) : own; }
+
+// --- scene (the same bench and turntable as the classic app) ------------------------------------------------------
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;      // shadows only change when the figure does: see tick
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#3e6b6a'); scene.fog = new THREE.Fog('#3e6b6a', 330, 620);
+scene.add(new THREE.HemisphereLight('#f4fbff', '#6d8f86', 2.0));
+const sun = new THREE.DirectionalLight('#fff1dc', 2.5); sun.position.set(70, 150, 110); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.6;
+Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 115, bottom: -75, near: 20, far: 420 }); scene.add(sun);
+const rim = new THREE.DirectionalLight('#cfe9ff', 1.1); rim.position.set(-90, 60, -80); scene.add(rim);
+const bench = new THREE.Group(); let painter;      // painter: draws all this in the look that is chosen (shaders.js)
+{
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(40, 41, 3, 48), new THREE.MeshStandardMaterial({ color: '#c9ccc6', flatShading: true, roughness: 0.9 }));
+  disc.position.y = -1.5; disc.receiveShadow = true;
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(33, 33, 3, 48), new THREE.MeshStandardMaterial({ color: '#23393b', roughness: 1 })); foot.position.y = -4;
+  const mat = new THREE.Group(); mat.position.y = FLOOR;
+  const fine = new THREE.GridHelper(1200, 120, '#fff', '#fff'), bold = new THREE.GridHelper(1200, 24, '#fff', '#fff'); bold.position.y = 0.05;
+  const shade = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.ShadowMaterial({ color: '#0c2526', opacity: 0.34 }));
+  shade.rotation.x = -Math.PI / 2; shade.position.y = 0.1; shade.receiveShadow = true; mat.add(fine, bold, shade);
+  bench.add(disc, foot, mat); scene.add(bench); painter = new Painter(renderer, scene, { bench, disc, foot, shade, fine, bold }); for (const m of [disc, foot]) painter.paint(m, { figure: false });
+}
+// The props, each in its own colour. Like the body they catch up with the bones just before every drawing; they come before it in
+// the scene, so that `stale` still says whether anything moved.
+const propMesh = Object.fromEntries(Object.keys(HANDS).map((s) => { const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true, vertexColors: true })); m.hand = s; m.castShadow = m.receiveShadow = true; m.visible = false; return [s, m]; }));
+// The webbing between hand and prop (web.js) is part of the hand: it has its colour and lights up with it.
+const webMesh = Object.fromEntries(Object.keys(HANDS).map((s) => {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true }), bone = body.names.indexOf('hand_' + s), m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.hand = s; m.castShadow = m.receiveShadow = true; m.visible = false;
+  mat.onBeforeCompile = (sh) => { sh.uniforms.lit = { get value() { return GLOW.value[bone]; } }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float lit;').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.72, 0.26), clamp(lit, 0.0, 1.0) * 0.55);'); };
+  return [s, m];
+}));
+function drawWeb(s, web) {
+  const m = webMesh[s]; m.visible = !!web; if (!web) return; const own = handColour(body.worn), at = m.geometry.attributes.position; if (own) m.material.color.set(own); else m.material.color.fromArray(body.paint.col, body.data.hand[s].fingers[1][1][0] * 3);
+  if (at?.array.length === web.pos.length && m.geometry.index.count === web.idx.length) { at.array.set(web.pos); m.geometry.index.array.set(web.idx); at.needsUpdate = m.geometry.index.needsUpdate = true; m.geometry.computeBoundingSphere(); m.geometry.boundingBox = null; return; }
+  m.geometry.dispose(); m.geometry = new THREE.BufferGeometry(); m.geometry.setAttribute('position', new THREE.BufferAttribute(web.pos.slice(), 3)); m.geometry.setIndex(new THREE.BufferAttribute(web.idx.slice(), 1));      // flat facets: no normals needed
+}
+const props = new THREE.Group(); props.add(...Object.values(propMesh), ...Object.values(webMesh)); let propsStale = true;
+props.updateMatrixWorld = (force) => { if (body.stale || propsStale) drawProps(); THREE.Group.prototype.updateMatrixWorld.call(props, force); };
+const moving = () => posing() || !!body.quick;      // then every frame counts: new webbing waits until it is over
+function drawProps() {
+  const now = holdAll(body, holding, moving()); propsStale = false; body.stale = true;      // the hands are drawn round the props
+  for (const s in HANDS) {
+    const m = propMesh[s], solids = now[s].filter((x) => x.part !== WEB); m.visible = solids.length > 0; drawWeb(s, now[s].find((x) => x.part === WEB));
+    if (!m.visible) continue; const c = PROP_COLOURS[heldAs(holding[s]).id], tint = [];
+    const pos = [], idx = []; for (const x of solids) { const o = pos.length / 3; pos.push(...x.pos); for (const i of x.idx) idx.push(i + o); }
+    const { position: at, normal } = m.geometry.attributes, parts = solids.map((x) => x.part).join();
+    if (m.prop === holding[s] && m.parts === parts && at.array.length === pos.length && m.geometry.index.count === idx.length) {      // the same prop, moved
+      at.array.set(pos); m.geometry.index.array.set(idx); at.needsUpdate = m.geometry.index.needsUpdate = normal.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); m.geometry.boundingBox = null; continue;
+    }
+    m.prop = holding[s]; m.parts = parts; for (const x of solids) { const rgb = new THREE.Color(Array.isArray(c) ? c[x.part] : c).toArray(); for (let i = 0; i < x.pos.length; i += 3) tint.push(...rgb); }
+    m.geometry.dispose(); m.geometry = new THREE.BufferGeometry(); m.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); m.geometry.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3)); m.geometry.setIndex(idx); m.geometry.computeVertexNormals();
+  }
+  if (moving()) return;      // no notes coming and going while something moves
+  const note = Object.keys(HANDS).filter((s) => body.crowded[s]).map((s) => { const { prop, id } = heldAs(holding[s]); return `The ${prop.label.toLowerCase()} in the ${HANDS[s].toLowerCase()} hand runs into the body or the floor. ${fitting(body, s, id).length ? 'Try another grip' : 'Try another pose'}.`; }).join(' ');
+  if (propNote.textContent !== note) propNote.textContent = note; propNote.hidden = !note;
+}
+painter.paint(mesh, { lit: 'vGlow' }); for (const s in HANDS) { painter.paint(propMesh[s]); painter.paint(webMesh[s], { lit: 'lit' }); }
+const propNote = el('p', { id: 'propNote', role: 'status', hidden: true });
+scene.add(body.group, props, mesh);
+const camera = new THREE.PerspectiveCamera(26, 1, 10, 1500);
+const view = { yaw: 0.28, pitch: 0.1, dist: 285, y: 46 }, goal = { ...view };
+let size = [1, 1], redraw = true;      // redraw: something besides the figure or the view has changed
+function resize() {
+  const { clientWidth: w, clientHeight: h } = canvas.parentElement; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); size = [w, h]; redraw = true;
+}
+new ResizeObserver(resize).observe(canvas.parentElement); resize();
+
+// Handle dots: drawn over the finished picture so they can always be found.
+const over3d = new THREE.Scene();
+const dotMat = (c) => new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true });
+const dots = {};
+for (const h in HANDLES) {
+  const g = new THREE.Group(), a = new THREE.Mesh(new THREE.CircleGeometry(1, 24), dotMat('#1e2a2f')), b = new THREE.Mesh(new THREE.CircleGeometry(0.66, 24), dotMat(HANDLES[h].small ? '#e3b23c' : '#ffffff'));
+  a.renderOrder = 10; b.renderOrder = 11; g.add(a, b); over3d.add(g); dots[h] = { g, a, b, show: 0 };
+}
+// The ring round the selected body part, and the grip on it that turns the part (placeRing).
+const ring = { g: new THREE.Group(), arc: new THREE.Mesh(new THREE.TorusGeometry(1, 0.022, 6, 64), dotMat('#e3b23c')), grip: new THREE.Group(), at: V(), angle: 0, hover: false };
+{
+  const a = new THREE.Mesh(new THREE.CircleGeometry(1, 28), dotMat('#e3b23c')), b = new THREE.Mesh(new THREE.CircleGeometry(0.5, 28), dotMat('#ffffff'));
+  ring.arc.renderOrder = 12; a.renderOrder = 13; b.renderOrder = 14; ring.grip.add(a, b); ring.g.add(ring.arc, ring.grip); ring.g.visible = false; over3d.add(ring.g);
+}
+const perPixel = () => (2 * Math.tan(THREE.MathUtils.degToRad(13))) / size[1];      // world units per pixel, one unit away
+
+// --- picking --------------------------------------------------------------------------------------------------------
+// A stand-in mesh with the CPU-skinned positions, for rays (three's own SkinnedMesh ray test is slow at this size).
+const proxyGeo = new THREE.BufferGeometry(); proxyGeo.setIndex(new THREE.BufferAttribute(body.worn.idx, 1));
+const proxy = new THREE.Mesh(proxyGeo); let proxyPose = null, proxyAt = null;
+function hitBody(ray) {
+  const P = !body.stale ? body.shown : proxyPose === pose ? proxyAt : body.figure();      // what is on screen, unless the figure has moved since
+  if (P !== proxyAt) { proxyGeo.setAttribute('position', new THREE.BufferAttribute(P, 3)); proxyGeo.computeBoundingSphere(); proxyGeo.computeBoundingBox(); proxyAt = P; } proxyPose = pose;
+  return ray.intersectObject(proxy, false)[0];
+}
+const HANDLE_OF_BONE = { head: 'head', neck_01: 'head', spine_03: 'head', spine_02: 'head', spine_01: 'hips', pelvis: 'hips' };
+for (const s of 'lr') Object.assign(HANDLE_OF_BONE, { ['clavicle_' + s]: 'hand_' + s, ['upperarm_' + s]: 'hand_' + s, ['lowerarm_' + s]: 'hand_' + s, ['hand_' + s]: 'hand_' + s, ['thigh_' + s]: 'foot_' + s, ['calf_' + s]: 'foot_' + s, ['foot_' + s]: 'foot_' + s });
+const xy = (e) => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+const toScreen = (p) => { const v = p.clone().project(camera); return [((v.x + 1) / 2) * size[0], ((1 - v.y) / 2) * size[1]]; };
+const rayAt = ([x, y]) => { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((x / size[0]) * 2 - 1, 1 - (y / size[1]) * 2), camera); return r; };
+/** What is under the pointer: a handle dot, else the body part (as {handle, bone, point}). */
+function pick(at, touch) {
+  const reach = touch ? 28 : 18; let best = null, score = Infinity;
+  for (const h in HANDLES) { if (noHandle(body, h)) continue; const [x, y] = toScreen(handleAt(poser, h)), d = Math.hypot(x - at[0], y - at[1]) + (HANDLES[h].small ? 4 : 0); if (d < reach && d < score) { score = d; best = h; } }
+  const ray = rayAt(at), skin = hitBody(ray), prop = ray.intersectObjects(props.children.filter((m) => m.visible), false)[0], held = prop && !(skin?.distance < prop.distance);
+  const hit = held ? prop : skin, bone = held ? 'hand_' + prop.object.hand : hit ? body.names[body.worn.main[hit.face.a]] : null;      // a prop is part of its hand
+  if (best) return { handle: best, bone, point: handleAt(poser, best) };
+  if (hit) return { handle: HANDLE_OF_BONE[bone], bone, point: hit.point };
+  return null;
+}
+
+// --- glow ----------------------------------------------------------------------------------------------------------
+let hover = null, held = null, selected = null;
+function glow() {
+  GLOW.value.fill(0); redraw = true;
+  const lit = held ? BONES_OF[held] : selected ? [selected] : hover ? BONES_OF[hover] : [];
+  for (const b of lit) GLOW.value[body.names.indexOf(b)] = held ? 0.8 : selected ? 0.9 : 0.45;
+}
+
+// --- undo: a step is the pose, the clothes and the props together -----------------------------------------------------------------------------------------------
+const past = [], future = [];
+const say = (t) => { $('live').textContent = t; };
+function buttons() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
+function store() { write(KEY, { pose, name, shape: body.shape }); syncFigures(); }
+/** The pose each version made by Noise is a version of: the next one starts from there too, so that a pose does not wander off click by click. */
+const plainOf = new WeakMap();
+function show(p, plain) { pose = body.handed.lost ? grounded(p) : p; if (plain) plainOf.set(pose, plain); body.set(pose);      // without a leg it stands on what is left
+  glow(); markPoses(); store(); }
+const now = () => ({ pose, shape: body.shape, wear: body.wearing, under, props: holding });
+const alike = (a, b) => samePose(a.pose, b.pose) && dressed(a) === dressed(b);
+/** Do something to the figure as one step that Undo takes back. `more`: anything else to remember about how it was. */
+function change(act, before = pose, more = {}) {
+  const was = { ...now(), pose: before, ...more }; act(); if (alike(was, now())) return;
+  past.push(was); if (past.length > 100) past.shift(); future.length = 0; buttons();
+}
+function commit(p, before = pose) { change(() => show(p), before); }
+function step(from, to, word) {
+  if (!from.length || drag || shaping) return; const s = from.pop(), was = now();
+  // Shuffle leaves a saved figure and starts one of its own, so its step also remembers which figure was open
+  to.push({ ...was, fig: s.fig && { name, id: openId } }); if (s.fig) { name = s.fig.name; $('name').value = name; setOpen(s.fig.id); }
+  under = s.under; write(UNDER_KEY, under); setShape(s.shape); if (s.wear.join() !== was.wear.join()) wear(s.wear); hold(s.props); show(s.pose); buttons(); say(word);
+}
+/** Another version of the pose, as noise.js makes them. What the hands hold is not put through the body, unless it was already. */
+function noise() {
+  if (drag || shaping) return; const plain = plainOf.get(pose) ?? pose, crowded = () => { holdAll(body, holding, true); return { ...body.crowded }; }; body.set(plain); const was = crowded();
+  const to = noisy(poser, plain, { clear: () => { const now = crowded(); return Object.keys(HANDS).every((s) => was[s] || !now[s]); } }); body.set(pose); propsStale = true;
+  change(() => show(to, plain)); say('Another version of the pose');
+}
+/** Nobody sinks through the floor or floats above it. */
+function grounded(p) { return land(body, p); }
+
+// --- pointer ---------------------------------------------------------------------------------------------------------------
+let drag = null, over = null; const posing = () => drag?.mode === 'grab' || drag?.mode === 'turn', pointers = new Map();      // over: where the mouse is, looked at once a frame
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId); const at = xy(e); over = null; pointers.set(e.pointerId, at);
+  if (pointers.size > 1) { cancelDrag(); drag = { mode: 'pinch' }; return; }
+  const touch = e.pointerType !== 'mouse';
+  if (e.button !== 2 && onGrip(at, touch)) { drag = startTurn(at); canvas.style.cursor = 'grabbing'; redraw = true; return; }
+  const p = e.button === 2 || printing ? null : pick(at, touch);
+  drag = p ? { mode: 'press', ...p, start: at, touch } : { mode: 'orbit', start: at, last: at };
+  if (p) { held = p.handle; glow(); canvas.style.cursor = 'grabbing'; }
+});
+canvas.addEventListener('pointermove', (e) => {
+  const at = xy(e);
+  if (!pointers.has(e.pointerId)) { if (e.pointerType === 'mouse' && !printing) over = at; return; }
+  const was = pointers.get(e.pointerId); pointers.set(e.pointerId, at);
+  if (!drag) return;
+  if (drag.mode === 'pinch') {
+    const [a, b] = [...pointers.values()]; if (!b) return;
+    const gap = Math.hypot(a[0] - b[0], a[1] - b[1]); if (drag.gap) zoom(drag.gap / Math.max(gap, 1)); drag.gap = gap; return;
+  }
+  if (drag.mode === 'orbit') { orbit(at[0] - was[0], at[1] - was[1]); return; }
+  if (drag.mode === 'press') {
+    if (Math.hypot(at[0] - drag.start[0], at[1] - drag.start[1]) < 5) return;
+    if (!drag.handle) { drag = { mode: 'orbit' }; return; }
+    const to = camera.getWorldDirection(V()).negate();
+    drag.mode = 'grab'; drag.before = copyPose(pose); drag.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(to, drag.point);
+    drag.from = rayAt(drag.start).ray.intersectPlane(drag.plane, V()); drag.move = grab(poser, drag.handle, to);
+    if (selected) select(null);
+  }
+  if (drag.mode === 'grab') {
+    const p = rayAt(at).ray.intersectPlane(drag.plane, V());
+    if (p && drag.from) { drag.move(p.sub(drag.from)); posed(); }
+  }
+  if (drag.mode === 'turn') { ring.angle = drag.first + drag.turn(drag.angle(at)); posed(); }
+});
+/** Take over the pose the bones are in now, while something is dragged. */
+function posed() { const low = body.lowest(); if (low < 0) { body.bones.pelvis.position.y -= low; body.update(); } pose = body.get(); proxyPose = null; }
+function release(e, cancelled) {
+  if (!pointers.delete(e.pointerId)) return;
+  if (pointers.size || !drag) { if (drag?.mode === 'pinch' && pointers.size === 1) drag = { mode: 'orbit' }; return; }
+  const d = drag; drag = null; held = null; canvas.style.cursor = '';
+  if (d.mode === 'grab') { if (cancelled) show(d.before); else { commit(grounded(pose), d.before); hinted(); say(`${HANDLES[d.handle].label} moved`); } }
+  else if (d.mode === 'turn') { if (cancelled) { ring.angle = d.first; show(d.before); } else { commit(grounded(pose), d.before); say(`${nice(selected)} turned`); } }
+  else if (d.mode === 'press' && !cancelled && onNose(d.start)) honk();
+  else if (d.mode === 'press') { select(selected !== d.bone ? d.bone : null); if (selected) say(`${nice(selected)} selected`); }
+  else if (d.mode === 'orbit' && Math.hypot(...(d.start ?? [0, 0]).map((v, i) => v - xy(e)[i])) < 4) select(null);
+  glow();
+}
+canvas.addEventListener('pointerup', (e) => release(e, false));
+canvas.addEventListener('pointercancel', (e) => release(e, true));
+function point() {
+  const grip = onGrip(over, false), h = grip ? null : pick(over, false)?.handle ?? null; over = null; if (grip !== ring.hover) { ring.hover = grip; redraw = true; }
+  if (h !== hover) { hover = h; glow(); } canvas.style.cursor = h || grip ? 'grab' : '';
+}
+canvas.addEventListener('pointerleave', () => { over = null; if (!drag && ring.hover) { ring.hover = false; redraw = true; } if (!drag && hover) { hover = null; glow(); } });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+function cancelDrag() { if (drag?.mode === 'turn') ring.angle = drag.first; if (posing()) show(drag.before); drag = null; held = null; glow(); }
+function zoom(k) { goal.dist = THREE.MathUtils.clamp(goal.dist * k, 110, 460); }
+function orbit(dx, dy) { goal.yaw -= dx * 0.008; goal.pitch = THREE.MathUtils.clamp(goal.pitch + dy * 0.006, -0.12, 1.45); }
+
+// --- turning: click a body part, then drag the grip on the ring round it (as in the classic app) ---------------------------------
+const NAMES = { pelvis: 'Hips', spine_01: 'Lower back', spine_02: 'Middle back', spine_03: 'Chest', neck_01: 'Neck', head: 'Head', clavicle: 'Collarbone', upperarm: 'Upper arm', lowerarm: 'Forearm', hand: 'Hand', thigh: 'Thigh', calf: 'Shin', foot: 'Foot' };
+const nice = (b) => { const m = /^(.*)_([lr])$/.exec(b); return m ? `${m[2] === 'l' ? 'Left' : 'Right'} ${NAMES[m[1]].toLowerCase()}` : NAMES[b]; };
+function select(bone) {
+  selected = bone ?? null; ring.angle = 0; ring.hover = false; glow(); $('chip').hidden = !selected; if (!selected) return;
+  partName.textContent = nice(selected); const side = /^hand_([lr])$/.exec(selected)?.[1]; if (side) useHand(side);      // the props are then for this hand
+}
+const partName = el('b'), partDone = el('button', { ariaLabel: 'Done', title: 'Done (Esc)', innerHTML: icon('<path d="m6 6 12 12M18 6 6 18"/>') }); partDone.onclick = () => select(null);
+const upright = (bone) => bone.startsWith('spine');      // the torso turns about the spine, everything else in the plane you see
+const ringAxis = (bone) => (upright(bone) ? V(0, 1, 0).applyQuaternion(body.turn(bone)) : camera.getWorldDirection(V()).negate());
+function placeRing() {
+  const b = selected, axis = drag?.axis ?? ringAxis(b), R = (b === 'pelvis' ? 28 : upright(b) ? 23 : b === 'head' ? 16 : 13) * tall(), c = b === 'head' ? body.carry(b, body.data.head[b].clone().add(V(0, 10 * tall(), 0))) : body.at(b);
+  // the grip starts at the side, or for the torso at the front, and stays where it is turned to
+  const from = (v) => v.addScaledVector(axis, -v.dot(axis)); let start = from(upright(b) ? camera.position.clone().sub(c).normalize() : V(1, 0.5, 0).applyQuaternion(camera.quaternion)); if (start.length() < 0.1) start = from(V(1, 0, 0).applyQuaternion(camera.quaternion));
+  ring.g.position.copy(c); ring.arc.quaternion.setFromUnitVectors(V(0, 0, 1), axis); ring.arc.scale.setScalar(R);
+  ring.grip.position.copy(start.normalize().applyAxisAngle(axis, ring.angle).multiplyScalar(R)); ring.grip.quaternion.copy(camera.quaternion);
+  const at = ring.at.copy(ring.grip.position).add(c); ring.grip.scale.setScalar(perPixel() * at.distanceTo(camera.position) * (ring.hover || drag?.mode === 'turn' ? 15 : 13));
+}
+const onGrip = (at, touch) => { if (!ring.g.visible) return false; const [x, y] = toScreen(ring.at); return Math.hypot(x - at[0], y - at[1]) < (touch ? 30 : 20); };
+function startTurn(at) {
+  const axis = ringAxis(selected), facing = axis.dot(camera.position.clone().sub(ring.g.position).normalize()), c = toScreen(ring.g.position), a = toScreen(ring.at), first = ring.angle;
+  const d = { mode: 'turn', axis, first, before: copyPose(pose), turn: turnPart(body, selected, axis) };
+  if (Math.abs(facing) > 0.5) {      // seen from its open side: the grip goes round with the pointer
+    let last = at, sum = 0; const way = (p) => Math.atan2(c[1] - p[1], p[0] - c[0]);
+    d.angle = (p) => { const by = way(p) - way(last); last = p; return (sum += Math.atan2(Math.sin(by), Math.cos(by)) * Math.sign(facing)); };
+  } else {                           // seen from its edge: it goes along with the pointer
+    const b = toScreen(V().crossVectors(axis, ring.grip.position).multiplyScalar(0.02).add(ring.at)), t = [(b[0] - a[0]) / 0.02, (b[1] - a[1]) / 0.02], l = Math.max(t[0] ** 2 + t[1] ** 2, 400);
+    d.angle = (p) => ((p[0] - at[0]) * t[0] + (p[1] - at[1]) * t[1]) / l;
+  }
+  return d;
+}
+
+// --- panel ------------------------------------------------------------------------------------------------------------
+const poseButtons = own.list.map((p, i) => { const b = tile(p.name, 'pose-' + p.id); b.onclick = () => { commit(copyPose(lib.list[i].pose)); say(p.name); }; return b; });
+const known = (p) => p.ready !== false;      // worked out already, on this body
+/** Is `p` this pose of ours? With limbs gone the figure is let down to the floor, so how high it is does not count. */
+const isPose = (ours, p) => likePose(body.handed.lost ? { ...ours, root: [ours.root[0], p.root[1], ours.root[2]] } : ours, p);
+const standTile = tile('Standing', 'pose-stand'); standTile.onclick = () => $('stand').click();
+function markPoses() { const p = plainOf.get(pose) ?? pose; press(standTile, isPose(lib.stand, p)); poseButtons.forEach((b, i) => press(b, known(lib.list[i]) && isPose(lib.list[i].pose, p))); }      // a version of a pose counts as that pose
+/** After a change of proportions: work out the other poses while nothing else is going on. */
+let filling = 0;
+function fillPoses() { clearTimeout(filling); const next = lib.list.find((p) => !known(p)); if (!next) return markPoses(); filling = setTimeout(() => { if (!drag && !shaping) next.pose; fillPoses(); }, 30); }
+
+// --- proportions: one slider each, in percent of the body's own. While one moves the figure is only stretched along (body.reshape's
+// `quick`); let go, and clothes, grips and a pose from the library are fitted to the new body.
+let shaping = null;
+const shapeRows = Object.fromEntries(Object.entries(SHAPE).map(([id, { label, range: [min, max] }]) => {
+  const r = el('input', { type: 'range', min, max, step: 1, ariaLabel: label }), out = el('output');
+  r.oninput = () => {
+    if (drag) return; shaping ??= { pose, shape: body.shape };
+    framed(() => body.reshape({ ...body.shape, [id]: +r.value }, true)); poser.measure(); pose = grounded(shaping.pose); proxyPose = null; slid(id, r.value);
+  };
+  r.onchange = () => { if (!shaping) return; const from = shaping; shaping = null; reproportion(body.shape, `${label} ${r.value}%`, from); };
+  return [id, { r, out, row: el('label', { className: 'slide' }, el('span', { textContent: label }), r, out) }];
+}));
+/** Show this percentage on a slider: the bar runs from the body's own size, 100%, to where it is now. */
+function slid(id, v) { const { r, out } = shapeRows[id], at = (x) => (x - r.min) / (r.max - r.min); r.value = v; out.value = `${v}%`; r.style.setProperty('--own', at(100)); r.style.setProperty('--from', Math.min(at(100), at(v))); r.style.setProperty('--to', Math.max(at(100), at(v))); }
+const shapeReset = el('button', { className: 'link', textContent: 'Reset' });
+shapeReset.onclick = () => { reproportion({}, 'Proportions reset'); shapeRows.height.r.focus(); };
+/** Give the figure this shape, as one step for Undo. A pose from the library is worked out again, so that hands still rest where they
+ *  should; any other keeps the turn of every joint. `from`: how it was before. */
+function reproportion(shape, word, from = { pose, shape: body.shape }) {
+  const again = sameOn(from.pose); change(() => { setShape(shape); show(again()); }, from.pose, { shape: from.shape }); say(word);
+}
+/** This pose for the body as it will be when the answer is called. */
+function sameOn(p) {
+  const stands = isPose(lib.stand, p), i = stands ? -1 : lib.list.findIndex((q) => isPose(q.pose, p));
+  return () => (stands ? copyPose(lib.stand) : i >= 0 ? copyPose(lib.list[i].pose) : grounded(p));
+}
+function setShape(shape) {
+  if (!sameShape(shape, body.shape) || body.quick) { framed(() => refit(shape)); proxyGeo.setIndex(new THREE.BufferAttribute(body.worn.idx, 1)); proxyPose = proxyAt = null; propsStale = true; fillPoses(); }
+  syncShape();
+}
+/** How far the view has to stand back for a tall figure: 1 for any body as it was made. */
+const tall = () => Math.max(1, body.data.marks.head_top.y / 98.6);
+function framed(act) { const k = tall(); act(); goal.dist *= tall() / k; goal.y = 46 * tall(); }
+function syncShape() { for (const id in SHAPE) slid(id, body.shape[id] ?? 100); shapeReset.hidden = !Object.keys(body.shape).length; }
+// clothes: each button puts a garment on or takes it off
+const wearButtons = Object.keys(GARMENTS).filter((id) => !LIMB_WEAR[id]).map((id) => {
+  const b = tile(GARMENTS[id].label, 'wear-' + id); b.garment = id;
+  b.onclick = () => { const was = body.wearing.includes(id); change(() => dressUp(clothesWith(id), id)); if (MODES[id]?.boop && !was) return honk(true); sayWorn(); };
+  return b;
+});
+const sayWorn = () => say(new Intl.ListFormat('en-GB').format(body.wearing.filter((x) => !LIMB_WEAR[x]).map((x) => GARMENTS[x].label)) || 'No clothes');
+/** A heading with the garments of one slot, or a few, under it, and a way to take off what is worn of them. */
+const wearRows = [];
+function wearRow(label, slots, ...extra) {
+  const off = el('button', { className: 'link', textContent: 'Remove', ariaLabel: `Remove: ${label.toLowerCase()}` }), note = el('small'), row = { slots, off, note };
+  off.onclick = () => { change(() => dressUp(slots.includes('outfit') && outfitOn() ? under : body.wearing.filter((x) => !slots.includes(GARMENTS[x].slot)))); sayWorn(); };
+  wearRows.push(row); const list = el('div', { className: 'picks', role: 'group', ariaLabel: label }, ...slots.flatMap((s) => wearButtons.filter((b) => GARMENTS[b.garment].slot === s)));
+  for (const [after, x] of extra) list.querySelectorAll('.pick')[after].after(x);
+  return el('section', {}, el('header', {}, el('h2', { textContent: label }), note, off), list);
+}
+function clothesWith(id) {
+  const on = outfitOn(), now = on ? under : body.wearing;
+  if (GARMENTS[id].slot !== 'outfit') return now.includes(id) && !on ? now.filter((x) => x !== id) : [...now.filter((x) => x !== id), id];
+  if (body.wearing.includes(id)) return under;
+  under = [...now]; write(UNDER_KEY, under); return [id];
+}
+function markWear() {
+  for (const b of wearButtons) press(b, body.wearing.includes(b.garment));
+  // a costume or a helmet may leave out what is worn: say so, or a click seems to do nothing
+  const mode = MODES[body.wearing.find((x) => MODES[x])], drawn = new Set((body.worn.parts ?? []).map((p) => p.split('.')[0])), costume = mode || outfitOn();
+  for (const { slots, off, note } of wearRows) {
+    const on = body.wearing.filter((x) => slots.includes(GARMENTS[x].slot)), lost = !slots.includes('mode') && (outfitOn() || slots.some((s) => mode?.hides?.includes(s)) || on.some((x) => !drawn.has(x)));
+    off.hidden = !on.length; note.textContent = !lost ? '' : `Hidden by ${costume ? 'the costume' : slots.includes('hair') ? 'the helmet' : 'other clothes'}`;
+  }
+  wearGroups?.mark((slots) => slots.some((s) => body.wearing.some((x) => GARMENTS[x].slot === s)));
+  const has = limbsOf(body.wearing); limbBox.hidden = !mode?.limbs; for (const b of limbButtons) press(b, has[b.limb] === b.level);
+}
+let wearGroups = null;
+// limbs (limbs.js): for a mode that can do without them, how much there is of each
+const limbButtons = Object.keys(LIMBS).flatMap((slot) => Object.keys(LEVELS).map((level) => {
+  const b = el('button', { textContent: LEVELS[level] }); b.limb = slot; b.level = level;
+  b.onclick = () => {
+    if (limbsOf(body.wearing)[slot] === level) return; change(() => dressUp(withLimb(body.wearing, slot, level))); say(`${LIMBS[slot]}: ${LEVELS[level].toLowerCase()}`);
+  };
+  return b;
+}));
+const limbBox = el('div', { className: 'limbs', hidden: true }, ...Object.entries(LIMBS).flatMap(([slot, label]) => [el('span', { textContent: label }), el('div', { className: 'switch', role: 'group', ariaLabel: label }, ...limbButtons.filter((b) => b.limb === slot))]));
+// --- modes (modes.js): squeeze the nose and it honks ---------------------------------------------------------------
+/** Put these clothes on. Switching a mode (`id`) on from one of our own poses strikes that mode's pose; a pose made by hand is left alone. */
+function dressUp(ids, id) {
+  const ours = [lib.stand, ...lib.list.filter(known).map((p) => p.pose)].some((p) => isPose(p, pose)), was = body.base, limbs = limbsOf(body.wearing), same = sameOn(pose); wear(ids);
+  hold(holding);
+  const to = ours && MODES[id] && body.wearing.includes(id) && lib.list.find((p) => p.id === MODES[id].pose);
+  if (to) show(copyPose(to.pose)); else if (body.base !== was) show(same());
+  else if (Object.entries(limbsOf(body.wearing)).some(([k, v]) => v !== limbs[k])) show(grounded(pose));
+}
+/** Is this facet of the figure on what a mode has to click: a nose, a beak, a button (`boop`, see modes.js)? */
+function noseOf(t) { const id = body.wearing.find((x) => MODES[x]?.boop); if (!id) return false; const { parts, lump, idx } = body.worn, [part, nr] = MODES[id].boop, p = `${id}.${part}`; if (parts?.[t] !== p) return false;
+  if (booped.of !== body.worn) { const all = new Set(); parts.forEach((x, i) => { if (x === p) all.add(lump[idx[i * 3]]); }); booped = { of: body.worn, lump: [...all][nr] ?? [...all][0] }; }
+  return lump[idx[t * 3]] === booped.lump;
+}
+let booped = {};
+function onNose(at) { const ray = rayAt(at), hit = hitBody(ray), prop = ray.intersectObjects(props.children.filter((m) => m.visible), false)[0]; return !!hit && noseOf(hit.faceIndex) && !(prop?.distance < hit.distance); }
+/** The middle of the nose on screen, as it was last drawn. */
+function noseAt() { const P = body.figure(), { parts, idx } = body.worn, c = V(); let n = 0; parts.forEach((p, t) => { if (noseOf(t)) { c.add(V().fromArray(P, idx[t * 3] * 3)); n++; } }); return toScreen(c.divideScalar(n)); }
+/** Things that fly off the stage: over the picture, never in the way, gone when they are done. */
+function fling(tag, [x, y], text = '', vars = {}) {
+  const e = el(tag, { className: 'clowning', textContent: text, ariaHidden: true }); e.style.left = `${x}px`; e.style.top = `${y}px`; for (const k in vars) e.style.setProperty(`--${k}`, vars[k]);
+  e.onanimationend = () => e.remove(); $('stage').append(e);
+}
+function honk(party) {
+  const mode = MODES[body.wearing.find((x) => MODES[x])], cry = any(mode.cries), at = noseAt(); sound.on = true; play(mode.sound); fling('b', at, cry); say(cry); if (!party || calm.matches) return;
+  for (let i = 0; i < 46; i++) { const a = Math.random() * 2 * Math.PI, r = 90 + Math.random() * 210; fling('i', at, '', { x: `${Math.cos(a) * r}px`, y: `${Math.sin(a) * r * 0.7 - 90}px`, turn: `${Math.random() * 1400 - 700}deg`, c: any(['#e0242c', '#f2c230', '#2f8fd8', '#58b947', '#d8398a', '#f26a1b']) }); }
+}
+function wear(ids) {
+  const was = body.base; framed(() => body.wear(tidy(ids))); if (body.base !== was) { rebuilt(); fillPoses(); propsStale = true; }
+  proxyGeo.setIndex(new THREE.BufferAttribute(body.worn.idx, 1)); proxyPose = proxyAt = null;
+  write(WEAR_KEY, body.wearing); markWear(); syncFigures();
+}
+// props: one in each hand, or none. The cards say which hand the props below them are for; as seen from the front, the right hand is on the left.
+let hand = 'r';
+const handCards = Object.fromEntries(['r', 'l'].map((s) => {
+  const b = el('button', { className: 'hand' }), lit = (on) => { if (drag || selected) return; const h = on ? 'hand_' + s : null; if (h !== hover) { hover = h; glow(); } };
+  b.onclick = () => useHand(s); b.onpointerenter = b.onfocus = () => lit(true); b.onpointerleave = b.onblur = () => lit(false); return [s, b];
+}));
+function useHand(s) { hand = s; markProps(); }
+/** A prop in one of its grips: the first that suits hand `s` as the figure is posed now. After that it stays as it is until the user picks another. */
+function gripFor(s, id) { if (!id) return ''; body.set(pose); return `${id}:${fitting(body, s, id)[0] ?? Object.keys(PROPS[id].grips)[0]}`; }
+const propButtons = ['', ...Object.keys(PROPS)].map((id) => {
+  const b = tile(id ? PROPS[id].label : 'Nothing', id && 'prop-' + id); b.prop = id;
+  b.onclick = () => { if (id && heldAs(holding[hand])?.id === id) return; change(() => hold({ ...holding, [hand]: gripFor(hand, id) })); say(`${HANDS[hand]} hand: ${id ? PROPS[id].label.toLowerCase() : 'nothing'}`); };
+  return b;
+});
+// the grips of what the chosen hand holds
+const gripList = el('div', { className: 'picks grips', role: 'group', ariaLabel: 'Grip' }), gripBox = el('section', { className: 'gripBox' }, el('header', {}, el('h2', { textContent: 'Grip' })), gripList);
+function markGrips() {
+  const what = heldAs(holding[hand]), of = what ? `${hand} ${what.id}` : ''; gripBox.hidden = !what; if (!what) { gripList.of = ''; return; }
+  if (gripList.of !== of) {
+    gripList.of = of; gripList.classList.toggle('mirrored', hand === 'r');      // the pictures show the left hand
+    gripList.replaceChildren(...Object.entries(what.prop.grips).map(([way, { label }]) => { const held = `${what.id}:${way}`, b = tile(label, 'grip-' + held); b.grip = held; b.onclick = () => { change(() => hold({ ...holding, [hand]: held })); say(`${what.prop.label}: ${label.toLowerCase()}`); }; return b; }));
+  }
+  for (const b of gripList.children) press(b, b.grip === holding[hand]);
+}
+const armless = (s) => !!body.handed.lost?.['arm_' + s];
+function hold(what) { holding = tidyHold(what); for (const s in HANDS) if (armless(s)) holding = { ...holding, [s]: '' };      // no hand to hold it with
+  propsStale = true; write(PROPS_KEY, holding); markProps(); syncFigures(); }
+function markProps() {
+  for (const b of propButtons) { press(b, (heldAs(holding[hand])?.id ?? '') === b.prop); b.disabled = armless(hand); }
+  markGrips();
+  for (const s in handCards) { const what = heldAs(holding[s]), id = what?.id; press(handCards[s], s === hand).replaceChildren(picture(id && 'prop-' + id), el('span', {}, el('b', { textContent: `${HANDS[s]} hand` }), el('small', { textContent: armless(s) ? 'Gone' : what ? what.prop.label : 'Empty' }))); }
+}
+
+// --- pop-ups on the stage: one at a time; Escape or a click anywhere else closes it ---------------------------------------
+const pops = [];
+function popUp(button, panel, focus) {
+  const p = { button, panel, open(on) { if (on) for (const q of pops) if (q !== p) q.open(false); panel.hidden = !on; button.ariaExpanded = on; if (on) focus?.(); } };
+  button.setAttribute('aria-controls', panel.id); button.onclick = () => p.open(panel.hidden); p.open(false); pops.push(p); return p;
+}
+const closePops = () => { const p = pops.find((q) => !q.panel.hidden); p?.open(false); return p; };
+addEventListener('pointerdown', (e) => { for (const { button, panel } of pops) if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) closePops(); });
+
+// --- saved figures ------------------------------------------------------------------------------------------------------
+// Each one keeps its body, name, pose, clothes, props and a small picture, in this browser. Entries this version cannot read are
+// left alone in the list, not shown. `openId` is the one being worked on; it counts only while its own body is on the stand.
+const FIGS_KEY = 'mini-muster-figures', OPEN_KEY = 'mini-muster-figure-open';
+const stored = () => { const l = read(FIGS_KEY); return Array.isArray(l) ? l : []; };
+const readable = (f) => typeof f?.id === 'string' && typeof f.name === 'string' && Object.hasOwn(LOOKS, f.look) && valid(f.pose);
+let figs = stored().filter(readable), openId = read(OPEN_KEY), gone = null;
+const current = () => figs.find((f) => f.id === openId && f.look === LOOK);
+const setOpen = (id) => { openId = id; write(OPEN_KEY, id); };
+const dressed = (f) => [JSON.stringify(tidyShape(f.shape)), tidy(f.wear).join(), tidy(f.wear).some((x) => GARMENTS[x].slot === 'outfit') ? tidy(f.under ?? []).join() : '', ...Object.values(tidyHold(f.props))].join('|');
+const nowFigure = () => ({ look: LOOK, name, pose, shape: body.shape, wear: body.wearing, under: outfitOn() ? under : [], props: holding });
+const same = (f, g, alike = samePose) => f.look === g.look && f.name === g.name && dressed(f) === dressed(g) && alike(f.pose, g.pose);
+const BLANK = { look: LOOK, name: 'Figure', pose: STAND, wear: [], under: [], props: {} };
+/** Would opening another figure lose something? */
+const unsaved = () => { const n = nowFigure(); return !same({ ...n, name: BLANK.name }, BLANK, likePose) && !figs.some((f) => same(f, n)) && !(gone && same(gone.f, n)); };
+/** Change the stored list (read again first: another tab may have added to it). False, and nothing changed, if the browser refuses. */
+function keep(change) {
+  const list = change(stored());
+  try { localStorage.setItem(FIGS_KEY, JSON.stringify(list)); } catch { figNote.textContent = "Couldn't save: this browser's storage is full or turned off."; figNote.hidden = false; figPop.open(true); return false; }
+  figs = list.filter(readable); return true;
+}
+/** A picture of the figure as it stands, framed on everything it wears and holds. */
+function portrait() {
+  const yaw = 0.28, c = Math.cos(yaw), s = Math.sin(yaw), lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; body.set(pose);
+  const add = (p) => { for (let i = 0; i < p.length; i += 3) [p[i] * c - p[i + 2] * s, p[i + 1]].forEach((v, k) => { lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); }); };
+  const held = Object.values(holdAll(body, holding)).flat(); add(body.figure()); for (const x of held) add(x.pos);
+  const w = 120, h = 150, x = (lo[0] + hi[0]) / 2;
+  return snap(pose, { yaw, w, h, at: [x * c, (lo[1] + hi[1]) / 2, -x * s], span: Math.max(hi[1] - lo[1], ((hi[0] - lo[0]) * h) / w) * 1.12, bg: '#d3d8d0', type: 'image/jpeg' });
+}
+/** "Wizard", or "Wizard 2" if there is one already. */
+function freeName(n) {
+  const taken = new Set(figs.map((f) => f.name)); if (!taken.has(n)) return n;
+  const stem = n.replace(/ \d+$/, ''); for (let i = 2; ; i++) { const t = `${stem.slice(0, 27 - String(i).length)} ${i}`; if (!taken.has(t)) return t; }
+}
+function saveFigure(asNew) {
+  const old = asNew ? null : current(), was = name; if (!old) { name = freeName(name); $('name').value = name; }
+  const f = structuredClone({ ...nowFigure(), id: old?.id ?? crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`, pic: portrait() });
+  if (!keep((l) => (l.some((x) => x?.id === f.id) ? l.map((x) => (x?.id === f.id ? f : x)) : [...l, f]))) { name = was; $('name').value = name; return false; }
+  setOpen(f.id); gone = null; store(); drawFigures(); say(`${name} saved`); return true;
+}
+function openFigure(f) {
+  if (f.look !== LOOK) {      // another body: the page starts again with it, as the Body buttons do
+    write('mini-muster-skin-2-' + f.look, { pose: f.pose, name: f.name, shape: tidyShape(f.shape) }); write(WEAR_KEY, tidy(f.wear)); write(UNDER_KEY, tidy(f.under ?? [])); write(PROPS_KEY, tidyHold(f.props)); setOpen(f.id);
+    return changeBody(f.look);
+  }
+  setOpen(f.id ?? null); gone = null; name = f.name; $('name').value = name; under = tidy(f.under ?? []); write(UNDER_KEY, under);
+  select(null); setShape(f.shape); wear(f.wear); hold(f.props); past.length = future.length = 0; buttons(); show(copyPose(f.pose)); drawFigures(); figPop.open(false); say(f.id ? `${name} opened` : 'New figure');
+}
+function deleteFigure() {
+  const f = current(); if (!f) return; const at = stored().findIndex((x) => x?.id === f.id);
+  if (!keep((l) => l.filter((x) => x?.id !== f.id))) return;
+  setOpen(null); gone = { f, at }; drawFigures(); figNote.querySelector('button').focus(); say(`${f.name} deleted`);
+}
+function undelete() { const { f, at } = gone; if (!keep((l) => l.toSpliced(at, 0, f))) return; gone = null; setOpen(f.id); drawFigures(); figCopy.focus(); say(`${f.name} is back`); }
+/** Open f, but ask first if the figure on the stand would be lost. */
+function goTo(f, from) {
+  if (f.id && f.id === current()?.id && !unsaved()) return;
+  if (!unsaved()) return openFigure(f);
+  const back = f.id && f.id === current()?.id, b = (t, go, cls = 'poseBtn') => { const x = el('button', { className: cls, textContent: t }); x.onclick = () => { figAsk.hidden = true; go(); }; return x; };
+  figAsk.replaceChildren(el('p', { textContent: back ? `Go back to the saved ${f.name}? Your changes since then will be lost.` : current() ? `${name} has changes that aren't saved.` : `${name} isn't saved yet.` }),
+    ...(back ? [b('Go back to saved', () => openFigure(f))] : [b(current() ? 'Save changes first' : 'Save it first', () => { if (saveFigure()) openFigure(f); }, 'poseBtn main'), b("Don't save", () => openFigure(f))]),
+    b('Cancel', () => from?.focus()));
+  figAsk.hidden = false; figAsk.querySelector('button').focus(); figAsk.scrollIntoView({ block: 'nearest' });
+}
+const figWord = el('span'), figSave = el('button', { id: 'figSave', innerHTML: icon('<path d="M5 4h11l3.5 3.5V20H5ZM8.5 4v5h6V4M8.5 20v-6.5h7V20"/>') }), figCopy = el('button', { className: 'poseBtn', textContent: 'Save a copy' }), figDelete = el('button', { className: 'poseBtn', textContent: 'Delete' });
+const figNote = el('p', { className: 'how', role: 'status', hidden: true }), figAsk = el('div', { className: 'ask', role: 'group', ariaLabel: 'Unsaved changes', hidden: true }), figList = el('div', { className: 'picks figs' }), figNone = el('p', { className: 'how', textContent: 'Nothing saved yet. Save keeps the figure you are making here.' });
+const figCount = el('small'), figButton = el('button', { id: 'figOpen', title: 'My figures', ariaLabel: 'My figures', innerHTML: icon('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>') });
+const figPanel = el('div', { id: 'figures', className: 'pop', role: 'dialog', ariaLabel: 'My figures' }, figAsk, figNote, figNone, figList, el('div', { className: 'figActs' }, figCopy, figDelete), el('p', { className: 'how', textContent: 'Kept in this browser, on this device.' }));
+figSave.append(figWord); figButton.append(el('span', { textContent: 'My figures' }), figCount); const figPop = popUp(figButton, figPanel);
+figSave.onclick = () => saveFigure(); figCopy.onclick = () => saveFigure(true); figDelete.onclick = deleteFigure;
+function drawFigures() {
+  figAsk.hidden = true; figNote.hidden = !gone; figNote.replaceChildren(); if (gone) { const b = el('button', { className: 'poseBtn', textContent: 'Undo' }); b.onclick = undelete; figNote.append(`${gone.f.name} deleted. `, b); }
+  const card = (f, pic) => { const b = el('button', { className: 'pick' }, pic, el('span', { textContent: f.id ? f.name : 'New' })); b.figure = f.id; b.title = f.id ? f.name : 'Start again with a bare standing figure'; b.onclick = () => goTo(f, b); return b; };
+  figList.replaceChildren(...figs.map((f) => card(f, el('img', { src: /^data:image\//.test(f.pic) ? f.pic : '', alt: '' }))), card(BLANK, el('i', { className: 'nil', textContent: '+' }))); figCount.textContent = figs.length || ''; figNone.hidden = !!figs.length;
+  syncFigures();
+}
+function syncFigures() {
+  const f = current(), clean = f && same(f, nowFigure());
+  figWord.textContent = !f ? 'Save' : clean ? 'Saved' : 'Save changes'; figSave.ariaLabel = figSave.title = figWord.textContent; figSave.disabled = !!clean; figCopy.hidden = figDelete.hidden = !f;
+  for (const b of figList.children) if (b.figure) press(b, b.figure === f?.id);
+}
+addEventListener('storage', (e) => { if (e.key === FIGS_KEY) { figs = stored().filter(readable); drawFigures(); } });
+
+// --- shuffle ------------------------------------------------------------------------------------------------------------
+// How often each kind of clothing turns up. There is always a top and a bottom.
+const ODDS = { mode: 0.24, head: 0.5, eyes: 0.25, back: 0.2, over: 0.3, top: 1, bottom: 1, feet: 0.9, hair: 0.9, beard: LOOK === 'Female' ? 0 : 0.35 }, OUTFIT_ODDS = 0.06, PROP_ODDS = 0.45;
+const any = (l) => l[Math.floor(Math.random() * l.length)], inSlot = (slot) => Object.keys(GARMENTS).filter((id) => GARMENTS[id].slot === slot);
+function randomClothes() {
+  if (Math.random() < OUTFIT_ODDS) return [any(inSlot('outfit'))];
+  const on = Object.fromEntries(Object.entries(ODDS).filter(([, odds]) => Math.random() < odds).map(([slot]) => [slot, any(inSlot(slot))]));
+  for (const id of Object.values(on)) delete on[GARMENTS[id].also];      // a dress is top and bottom in one
+  let ids = Object.values(on); if (MODES[on.mode]?.limbs) { const one = any(Object.keys(LIMBS)); for (const slot in LIMBS) ids = withLimb(ids, slot, slot === one || Math.random() < 0.2 ? any(['half', 'none']) : 'whole'); }
+  return ids;
+}
+/** Another random figure on the same body: pose, clothes and props, as one step. A saved figure is left as it was saved. */
+function shuffle() {
+  if (drag) return; const p = any(lib.list.filter((x) => !known(x) || !isPose(x.pose, pose))), fig = current() && { name, id: openId };
+  select(null);
+  change(() => {
+    if (fig) { setOpen(null); name = freeName(BLANK.name); $('name').value = name; }
+    const w = randomClothes(); if (tidy(w).some((x) => GARMENTS[x].slot === 'outfit')) { under = []; write(UNDER_KEY, under); }
+    wear(w); show(copyPose(lib.list.find((x) => x.id === p.id).pose));      // of the body it is now: a mode may bring a build of its own
+    const want = {}, ids = Object.keys(PROPS);
+    for (const s in HANDS) { want[s] = ''; if (Math.random() < PROP_ODDS) for (let n = 0; n < 3 && !want[s]; n++) { const id = any(ids), way = any(fitting(body, s, id)); if (way) want[s] = `${id}:${way}`; } }      // in a grip that has room in this pose
+    hold(want);
+  }, pose, { fig });
+  say(`Shuffled: ${p.name}`);
+}
+
+// --- looks: how it is all drawn on screen (shaders.js) -------------------------------------------------------------------
+// ?style=comic in the address, else the last choice
+const STYLE_KEY = 'mini-muster-skin-style', calm = matchMedia('(prefers-reduced-motion: reduce)');
+const lookButton = el('button', { id: 'look', title: 'How it is drawn on screen', innerHTML: '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.6 0 2.1-1 1.7-2.1-.5-1.4.3-2.6 1.8-2.6h1.9c1.9 0 3.1-1.3 3.1-3.3C20.5 7.3 16.7 3.5 12 3.5Z"/><path d="M7.5 12v.01M9.5 8v.01M14 7.5v.01"/></svg><span>Look</span>' });
+const lookMenu = el('div', { id: 'looks', className: 'pop', role: 'group', ariaLabel: 'Look' }), lookButtons = Object.entries(STYLES).map(([id, { label, swatch }]) => {
+  const i = el('i'), b = el('button', { textContent: label, onclick: () => { useLook(id); write(STYLE_KEY, id); say(`${label} look`); } }); i.style.background = swatch; b.prepend(i); b.look = id; return b;
+});
+function useLook(id) { painter.use(id); redraw = true; for (const b of lookButtons) press(b, b.look === painter.id); }
+lookMenu.append(...lookButtons); popUp(lookButton, lookMenu, () => lookButtons.find((b) => b.look === painter.id).focus());
+lookMenu.addEventListener('keydown', (e) => {
+  const i = lookButtons.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key];
+  if (to !== undefined) { e.preventDefault(); lookButtons.at(to % lookButtons.length).focus(); }
+});
+useLook(new URLSearchParams(location.search).get('style') ?? read(STYLE_KEY) ?? FIRST);
+
+// --- tabs ---------------------------------------------------------------------------------------------------------------
+const TABS = { figure: 'Body', clothes: 'Clothes', costumes: 'Costumes', props: 'Props', poses: 'Poses' }, TAB_ICONS = {
+  figure: '<circle cx="12" cy="6.5" r="3.3"/><path d="M5.5 20.5v-2a6.5 6.5 0 0 1 13 0v2"/>',
+  clothes: '<path d="M8.5 4 3.5 6.8 5.3 11l2.2-.8V20h9v-9.8l2.2.8 1.8-4.2-5-2.8a3.5 3.5 0 0 1-7 0Z"/>',
+  costumes: '<path d="M4.5 5c5 1.7 10 1.7 15 0v7c0 4.6-3.2 7.6-7.5 8.7-4.3-1.1-7.5-4.1-7.5-8.7ZM8.3 10.3h2M13.7 10.3h2M9 14.3c1.9 1.7 4.1 1.7 6 0"/>',
+  props: '<path d="M5 6.5h10.5V17a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3ZM15.5 9h1.7a2.8 2.8 0 0 1 0 5.6h-1.7"/>',
+  poses: '<circle cx="14.5" cy="4.8" r="2"/><path d="m6 11 3.2-3 4 .8 2.3 3.2 3.5.5M12.3 9l-2 5 3.7 2.3V21M10.3 14l-2 3.7H4.5"/>',
+}, TAB_KEY = 'mini-muster-skin-tab', panes = {}, tabButtons = {}, scrolled = {};
+let tab = null;
+function openTab(id) {
+  if (tab === id) return; if (tab) scrolled[tab] = $('body').scrollTop; tab = id; write(TAB_KEY, id);
+  for (const t in TABS) { const on = t === id; panes[t].hidden = !on; tabButtons[t].ariaSelected = on; tabButtons[t].tabIndex = on ? 0 : -1; }
+  $('body').scrollTop = scrolled[id] ?? 0;
+}
+for (const id in TABS) {
+  tabButtons[id] = el('button', { id: 'tab-' + id, role: 'tab', innerHTML: icon(TAB_ICONS[id]), onclick: () => openTab(id) }); tabButtons[id].append(TABS[id]); tabButtons[id].setAttribute('aria-controls', 'pane-' + id);
+  panes[id] = el('div', { id: 'pane-' + id, role: 'tabpanel', hidden: true }); panes[id].setAttribute('aria-labelledby', 'tab-' + id);
+}
+$('tabs').onkeydown = (e) => {
+  const ids = Object.keys(TABS), i = ids.indexOf(tab), to = { ArrowRight: i + 1, ArrowLeft: i - 1 + ids.length, Home: 0, End: ids.length - 1 }[e.key]; if (to === undefined) return;
+  e.preventDefault(); openTab(ids[to % ids.length]); tabButtons[tab].focus();
+};
+/** A row of buttons that shows one of several lists at a time. `lists`: [name, what the list is about, ...its contents]. `mark` puts a dot on the ones in use. */
+function switcher(key, label, lists) {
+  const bar = el('div', { className: 'switch', role: 'group', ariaLabel: label }), boxes = lists.map(([, , ...kids]) => el('div', {}, ...kids)), store = `mini-muster-skin-list-${key}`;
+  const open = (i) => { boxes.forEach((b, k) => { b.hidden = k !== i; press(bar.children[k], k === i); }); write(store, i); };
+  bar.append(...lists.map(([name], i) => el('button', { textContent: name, onclick: () => { open(i); $('body').scrollTop = 0; } }))); open(lists[read(store)] ? read(store) : 0);
+  return { nodes: [el('div', { className: 'stick' }, bar), ...boxes], mark: (used) => lists.forEach(([, about], i) => bar.children[i].classList.toggle('used', used(about))) };
+}
+function changeBody(id) {
+  try { localStorage.setItem(LOOK_KEY, id); } catch { /* private window */ }
+  const u = new URL(location.href); for (const k of ['look', 'wear', 'props']) u.searchParams.delete(k); if (u.href === location.href) location.reload(); else location.href = u.href;
+}
+document.head.append(el('style', { textContent: css })); document.body.classList.add('app');
+$('tabs').replaceChildren(...Object.values(tabButtons)); for (const id of ['types', 'sound', 'parts', 'chip']) $(id).hidden = true;
+const heading = (text, ...more) => el('header', {}, el('h2', { textContent: text }), ...more);
+const picks = (label, ...tiles) => el('div', { className: 'picks', role: 'group', ariaLabel: label }, ...tiles);
+{ // body
+  const groups = { Overall: ['height', 'build'], 'Upper body': ['head', 'shoulders', 'arms', 'hands'], 'Lower body': ['waist', 'hips', 'legs', 'feet'] }, rest = Object.keys(SHAPE).filter((id) => !Object.values(groups).flat().includes(id)); if (rest.length) groups.Other = rest;
+  panes.figure.append(picks('Body', ...Object.keys(LOOKS).map((id) => { const b = press(tile(LOOKS[id].label, 'body-' + id), LOOK === id); b.onclick = () => { if (LOOK === id) return; store(); changeBody(id); }; return b; })),
+    heading('Proportions', shapeReset), el('div', { className: 'shape' }, ...Object.entries(groups).flatMap(([label, ids]) => [el('h3', { textContent: label }), ...ids.map((id) => shapeRows[id].row)])));
+}
+{ // clothes, and the costumes on a tab of their own; a slot that is new and not named here goes with the last list
+  const lists = [['Head', ['head', 'eyes']], ['Hair', ['hair', 'beard']], ['Top', ['top', 'over', 'back']], ['Legs', ['bottom', 'feet']]], apart = ['mode', 'outfit'];
+  lists.at(-1)[1].push(...Object.keys(SLOTS).filter((s) => !apart.includes(s) && !lists.some(([, l]) => l.includes(s))));
+  wearGroups = switcher('clothes', 'Kind of clothes', lists.map(([name, slots]) => [name, slots, ...slots.map((s) => wearRow(SLOTS[s], [s]))])); panes.clothes.append(...wearGroups.nodes);
+  const first = wearButtons.filter((b) => GARMENTS[b.garment].slot === 'mode').findIndex((b) => MODES[b.garment].limbs);
+  panes.costumes.append(wearRow('Costumes', apart, [first, limbBox]));
+}
+panes.props.append(el('div', { className: 'stick hands', role: 'group', ariaLabel: 'Which hand' }, handCards.r, handCards.l), gripBox, heading('Prop'), picks('Props', ...propButtons));
+panes.poses.append(picks('Poses', standTile, ...poseButtons));
+$('body').replaceChildren(...Object.values(panes));
+
+// --- the stage: name and saving, tools, notes --------------------------------------------------------------------------------
+const helpButton = el('button', { id: 'help', title: 'How it works', ariaLabel: 'How it works', textContent: '?' }), helpPanel = el('div', { id: 'helpPanel', className: 'pop', role: 'dialog', ariaLabel: 'How it works' }, el('dl', {}, ...[
+  ['White dots', 'Drag one to move a hand, a foot, the head or the hips.'], ['Gold dots', 'Drag one to swing an elbow or a knee.'],
+  ['Click a body part', 'It gets a ring. Drag the gold knob on the ring to turn the part. Look from another side to turn it another way.'],
+  ['The background', 'Drag it to look round the figure. Scroll or pinch to zoom.'], ['Noise', 'Changes the pose a little: another lean, look, stance and arms. Each click gives a new version of the same pose.'], ['Undo', 'Ctrl+Z takes back anything, also Shuffle.'],
+].flatMap(([t, d]) => [el('dt', { textContent: t }), el('dd', { textContent: d })])));
+popUp(helpButton, helpPanel);
+$('title').querySelector('label').innerHTML = `${icon('<path d="M4.5 19.5 5.6 15 16 4.6l3.4 3.4L9 18.4ZM14 6.6l3.4 3.4"/>')}<span>Name</span>`;
+$('title').replaceChildren(el('div', { id: 'named' }, $('name'), $('title').querySelector('label')), el('div', { id: 'files' }, figSave, figButton)); $('title').after(figPanel);
+$('tools').append(lookButton, helpButton); $('tools').after(lookMenu, helpPanel, $('front'));
+$('front').innerHTML = `${icon('<path d="M4 12a8 8 0 1 0 2.6-5.9M6.8 2.6v3.8h3.8"/>')}<span>Front view</span>`; $('front').removeAttribute('aria-label');
+$('stand').innerHTML = `${icon('<circle cx="12" cy="4.8" r="2.3"/><path d="M12 9v6M7 10l5-1 5 1M12 15l-2.5 6M12 15l2.5 6"/>')}<span>Stand up</span>`; $('flip').innerHTML = `${icon('<path d="M12 3v18M9 7l-5.5 10H9ZM15 7l5.5 10H15Z"/>')}<span>Mirror</span>`;
+const noiseButton = el('button', { id: 'noise', title: 'Another version of this pose', innerHTML: `${icon('<path d="M2.5 12h3l2-4.5 3 10.5 3.5-13 3 10 1.5-3h3"/>')}<span>Noise</span>` }); noiseButton.onclick = noise; $('surprise').after(noiseButton);
+$('chip').replaceChildren(partName, el('span', { textContent: 'Drag the gold knob to turn it' }), partDone);
+$('stage').append(el('div', { id: 'notes' }, propNote, $('hint'), $('chip')));
+// the hint stays until the first drag, and does not come back after that
+const HINT_KEY = 'mini-muster-skin-hinted'; $('hint').textContent = 'Drag a dot to pose, the background to turn'; $('hint').hidden = !!read(HINT_KEY); $('hint').classList.remove('gone');
+function hinted() { if ($('hint').hidden) return; $('hint').hidden = true; write(HINT_KEY, 1); }
+{ const t = read(TAB_KEY); openTab(Object.hasOwn(TABS, t) ? t : 'figure'); }
+drawFigures();
+$('name').value = name;
+$('name').onchange = () => { name = $('name').value.trim() || name; $('name').value = name; store(); };
+$('undo').onclick = () => step(past, future, 'Undone');
+$('redo').onclick = () => step(future, past, 'Redone');
+$('front').onclick = () => { const t = Math.PI * 2; goal.yaw = Math.round(goal.yaw / t) * t + 0.28; goal.pitch = 0.1; goal.dist = 285 * tall(); };
+$('stand').onclick = () => { commit(copyPose(lib.stand)); say('Standing'); };
+$('surprise').onclick = shuffle;
+$('flip').onclick = () => { change(() => { const p = grounded(mirror(pose)), was = holding, plain = plainOf.get(pose); if (body.handed.lost) wear(mirrored(body.wearing)); hold({ l: was.r, r: was.l }); show(p, plain && grounded(mirror(plain))); }); say('Mirrored'); };
+addEventListener('keydown', (e) => {
+  if (e.target.matches('input:not([type=range])')) return;
+  const k = (e.ctrlKey || e.metaKey) && e.key.toLowerCase();
+  if (k === 'z' || k === 'y') { e.preventDefault(); $(k === 'y' || e.shiftKey ? 'redo' : 'undo').click(); }
+  else if (e.key === 'Escape') { const p = closePops(); if (p) p.button.focus(); else if (printing) closePrint(); else { cancelDrag(); select(null); } }
+});
+
+// --- export -----------------------------------------------------------------------------------------------------------
+let maker, built, made, printing = false;
+const loadMaker = () => (maker ??= (async () => {
+  try { const m = await manifold({ wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength), locateFile: () => 'inline' }); m.setup(); return m; } catch (e) { console.warn('Solid maker unavailable', e); return null; }
+})());
+/** The posed body as one clean solid: CPU-skinned, then rebuilt where it folds or touches itself. */
+function bodySolids(h = 0.2) {
+  body.set(pose);
+  const s = solidify({ pos: body.figure(), idx: body.worn.idx }, h, THIN);
+  return [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }];
+}
+/** The props as they are held in this pose: closed solids sunk into the hands, so the export joins them to the body. */
+function propSolids() { body.set(pose); return Object.values(holdAll(body, holding)).flat().map((s) => ({ ...s, bone: 'hand', type: 'prop' })); }
+// One fixed size: the male base body standing is 32 mm tall, and every body is at that same scale (the woman shorter, the
+// heavyweight taller). Just the figure: bases, supports and any other size are the slicer's job. Soles are not trimmed.
+const MALE_H = 96.57, EXPORT = { mm: (32 / MALE_H) * EYE_H, mount: 'none', press: 0 }, THIN = 0.01;      // THIN: how far leaving out triangles may move the surface (units); printed, about 1.4 microns on average
+async function makeStl() {
+  const M = await loadMaker(), held = propSolids(); let r;
+  for (const h of [0.2, 0.23, 0.27]) { r = buildStl(M, [...bodySolids(h), ...held], EXPORT); if (!M || (r.solid && r.pieces === 1)) break; }     // another grid, if one will not close
+  return r;
+}
+const slug = (s) => s.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'figure';
+for (const id of ['sizes', 'mounts']) $(id).closest('fieldset').hidden = true;     // the classic app's choices
+function openPrint() {
+  cancelDrag(); closePops(); select(null); printing = true; bench.visible = false;     // the stand is only for show: it is not in the file
+  for (const id of ['make', 'actions', 'tools']) $(id).hidden = true;
+  $('print').hidden = false; document.body.classList.add('printing'); $('file').value = slug(name); $('true').hidden = true; build();
+}
+function closePrint() {
+  printing = false; bench.visible = true;
+  for (const id of ['make', 'actions', 'tools']) $(id).hidden = false;
+  $('print').hidden = true; document.body.classList.remove('printing');
+}
+async function build() {
+  $('save').disabled = true; $('result').textContent = ''; $('facts').textContent = 'Building…'; built = null;
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    const of = JSON.stringify([pose, body.shape, body.wearing, holding]); if (made?.of !== of) made = { of, stl: await makeStl() };      // coming back to the same figure is instant
+    built = made.stl;
+    const [w, d, h] = built.size.map((v) => v.toFixed(1));
+    $('facts').textContent = `Prints ${h} mm tall, ${w} mm wide and ${d} mm deep. ${built.solid && built.pieces === 1 ? 'One closed piece.' : ''}`;
+    if (!built.solid) $('result').textContent = "The body couldn't be fused on this device; run your slicer's repair first.";
+    else if (built.pieces > 1) $('result').textContent = 'Some parts are not touching, so they will print separately.';
+    $('save').disabled = false;
+  } catch (e) { console.error(e); $('facts').textContent = ''; $('result').textContent = "That pose wouldn't build. Nudge it a little and try again."; }
+}
+function save() {
+  if (!built) return;
+  const file = `${slug($('file').value)}.stl`, a = el('a', { href: URL.createObjectURL(new Blob([built.stl], { type: 'model/stl' })), download: file });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  $('result').textContent = `Download started: ${file}`;
+}
+$('export').onclick = openPrint; $('back').onclick = closePrint; $('save').onclick = save;
+
+// --- every frame -------------------------------------------------------------------------------------------------------
+let last = performance.now(), drawn = '', animated = 0;
+/** Nothing is drawn while nothing changes: not the figure, the view, the handles or what is lit up. */
+function tick(now) {
+  requestAnimationFrame(tick); if (window.skinMuster?.frozen) return;
+  const dt = Math.min((now - last) / 1000, 0.1) || 0.016; last = now;
+  const k = 1 - Math.exp(-dt * 14);
+  if (over) point();
+  if (!moving() && unwebbed(body)) propsStale = true;
+  const off = Math.abs(Math.sin((goal.yaw - 0.28) / 2)) > 0.12 || Math.abs(goal.pitch - 0.1) > 0.15 || Math.abs(Math.log(goal.dist / tall() / 285)) > 0.08; if ($('front').hidden === off) $('front').hidden = !off;      // only there when it does something
+  const how = `${held} ${hover} ${drag?.mode} ${printing}`, moved = body.stale || propsStale || redraw || how !== drawn; let going = moved; drawn = how; redraw = false;
+  for (const a in view) { const d = goal[a] - view[a]; if (!d) continue; going = true; view[a] = Math.abs(d) < 1e-4 ? goal[a] : view[a] + d * k; }
+  const wanted = (h) => (noHandle(body, h) || printing || drag?.mode === 'orbit' || drag?.mode === 'pinch' ? 0 : h === (held ?? hover) ? 1 : posing() ? 0 : HANDLES[h].small ? 0.55 : 0.8);
+  for (const h in dots) { const d = dots[h], by = wanted(h) - d.show; if (!by) continue; going = true; d.show = Math.abs(by) < 2e-3 ? wanted(h) : d.show + by * k; }
+  if (ring.angle && selected && upright(selected) && drag?.mode !== 'turn') { going = true; ring.angle = Math.abs(ring.angle) < 2e-3 ? 0 : ring.angle * (1 - k); }      // back to the front, where it can be dragged both ways
+  if (painter.moves && !calm.matches && now - animated > 30) going = true;      // a look that moves by itself, at 30 pictures a second
+  if (!going) return; animated = now;
+  const c = Math.cos(view.pitch);
+  camera.position.set(Math.sin(view.yaw) * c * view.dist, view.y + Math.sin(view.pitch) * view.dist, Math.cos(view.yaw) * c * view.dist);
+  camera.lookAt(0, view.y, 0); camera.updateMatrixWorld();
+  const px = perPixel(); ring.g.visible = !!selected && !printing; if (selected) placeRing();
+  for (const h in dots) {
+    const d = dots[h], p = handleAt(poser, h), near = h === (held ?? hover);
+    d.g.visible = d.show > 0.02;
+    d.g.position.copy(p); d.g.quaternion.copy(camera.quaternion);
+    d.g.scale.setScalar(px * p.distanceTo(camera.position) * (near ? 9 : HANDLES[h].small ? 4.5 : 6)); d.a.material.opacity = d.b.material.opacity = d.show;
+  }
+  if (moved) renderer.shadowMap.needsUpdate = true; painter.render(camera, view.dist, calm.matches ? 0 : (now / 1000) % 3600);
+  renderer.autoClear = false; renderer.render(over3d, camera); renderer.autoClear = true;
+}
+if (lib !== own) { framed(() => {}); Object.assign(view, { y: goal.y, dist: goal.dist *= tall() }); fillPoses(); }
+syncShape(); show(pose); buttons(); markPoses(); markWear(); markProps(); requestAnimationFrame(tick);
+if ('requestIdleCallback' in window) requestIdleCallback(loadMaker); else setTimeout(loadMaker, 1500);
+
+/** Draw a pose from a given side into an image (for the docs and the reviews): no handles, framed on the body. */
+// `span`: an orthographic view this many units tall (for measuring against a reference picture); `bg`: a plain backdrop.
+function snap(p, { yaw = 0, pitch = 0.08, w = 360, h = 520, dist = 290, y = 44, at = [0, y, 0], span = 0, bg = null, type = 'image/png' } = {}) {
+  const was = pose, sz = renderer.getSize(new THREE.Vector2());
+  const cam = span ? new THREE.OrthographicCamera(-span * w / h / 2, span * w / h / 2, span / 2, -span / 2, 1, 2000) : camera.clone();
+  body.set(p); GLOW.value.fill(0); const look = painter.id; painter.use('plain');      // always in its plain colours, whatever the look on screen
+  const keep = { bg: scene.background, fog: scene.fog, bench: bench.visible };
+  if (bg) { scene.background = new THREE.Color(bg); scene.fog = null; bench.visible = false; }
+  renderer.setSize(w, h, false); if (!span) { cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  const c = Math.cos(pitch); cam.position.set(at[0] + Math.sin(yaw) * c * dist, at[1] + Math.sin(pitch) * dist, at[2] + Math.cos(yaw) * c * dist); cam.lookAt(...at); cam.updateMatrixWorld();
+  renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
+  const url = renderer.domElement.toDataURL(type, 0.85);
+  renderer.setSize(sz.x, sz.y, false); body.set(was); glow();
+  scene.background = keep.bg; scene.fog = keep.fog; bench.visible = keep.bench; painter.use(look);
+  return url;
+}
+// Used by the automated checks and the screenshots.
+window.skinMuster = {
+  snap, pick, select, ring, get selected() { return selected; }, frozen: false, drive: (p, h, d, v) => drive(poser, p, h, d, v), recipes: () => recipes(poser, lib),
+  painter, useLook, body, poser, get lib() { return lib; }, setShape: (x) => reproportion(tidyShape(x), 'Reshaped'), camera, view, goal, renderer, scene, mesh, LBS, EYE_H,
+  get pose() { return pose; }, wear, hold, get holding() { return holding; }, props, setPose: (p) => commit(copyPose(p)), show, makeStl, bodySolids, grab, handleAt, land: grounded, mirror,
+  toScreen: (p) => toScreen(p), past, future,
+};

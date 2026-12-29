@@ -1,0 +1,40 @@
+// BODY=Male|Female|Heavy node test/shape.mjs [--all] [--part=1/4]      (parts can run side by side)
+// Body proportions (src/skin2/shape.js): every slider at both ends, and mixes of them, bare and dressed. The soles stay on the floor, each
+// piece of clothing closes, every library pose can be worked out, and dressed figures export as ONE closed piece. --all exports every pose.
+import Module from 'manifold-3d';
+import { buildStl, EYE_H } from '../src/solid.js';
+import { inspect, solidify } from '../src/skin/mesh.js';
+import { Body, LOOK } from '../src/skin2/body.js';
+import { GARMENTS } from '../src/skin2/costumes.js';
+import { Poser } from '../src/skin2/pose.js';
+import { library } from '../src/skin2/retarget.js';
+import { SHAPE } from '../src/skin2/shape.js';
+
+const EXPORT = { mm: (32 / 96.57) * EYE_H, mount: 'none', press: 0 }, all = process.argv.includes('--all'), M = await Module(); M.setup();
+const end = (k, but = {}) => ({ ...Object.fromEntries(Object.entries(SHAPE).map(([id, { range }]) => [id, range[k]])), ...but }), ends = Object.entries(SHAPE).flatMap(([id, { range }]) => range.map((v) => ({ [id]: v })));
+let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, mix = () => Object.fromEntries(Object.entries(SHAPE).map(([id, { range: [a, b] }]) => [id, a + (b - a) * rnd()]));
+const shapes = [...ends, end(0), end(1), end(0, { build: 130, waist: 140, hips: 130 }), end(1, { build: 80, waist: 80, hips: 80 }), { shoulders: 125, hips: 80, waist: 80 }, { shoulders: 80, hips: 130, waist: 140 }, ...Array.from({ length: 6 }, mix)];
+const outfits = [[], ['tshirt', 'trousers', 'boots', 'bob'], ['jacket', 'longsleeve', 'skirt', 'shoes', 'long'], ['hazmat'], ['hoodie', 'shorts', 'shoes', 'hardhat', 'backpack', 'fullbeard'], ['coat', 'dress', 'boots', 'knight']];
+/** Sides of facets without a neighbour. Where a surface only touches itself (a side used twice each way) it is still closed, and the export joins it. */
+const holes = ({ idx }) => { const E = new Map(); for (let t = 0; t < idx.length; t += 3) for (let k = 0; k < 3; k++) { const a = idx[t + k], b = idx[t + (k + 1) % 3], key = a < b ? a * 1e6 + b : b * 1e6 + a; E.set(key, (E.get(key) ?? 0) + (a < b ? 1 : -1)); } return [...E.values()].filter(Boolean).length; };
+const body = new Body({}), was = body.data; let bad = 0, runs = 0; const oops = (...a) => { bad++; console.log('  PROBLEM', LOOK, ...a); };
+const [part, of] = (process.argv.find((a) => a.startsWith('--part='))?.slice(7) ?? '1/1').split('/').map(Number), mine = shapes.filter((_, i) => i % of === part - 1);
+for (const shape of mine) {
+  const tag = JSON.stringify(shape); body.wear([]).reshape(shape); const low = Math.min(...body.data.pos.filter((_, i) => i % 3 === 1));
+  if (!body.data.pos.every(Number.isFinite) || Math.abs(low) > 1e-3) oops(tag, 'soles at', low);
+  let lib; try { lib = library(new Poser(new Body(shape))); } catch (e) { oops(tag, 'poses', e.message); continue; }
+  if ([lib.stand, ...lib.list.map((p) => p.pose)].some((p) => ![...p.root, ...Object.values(p.q).flat()].every(Number.isFinite))) oops(tag, 'a pose is not a number');
+  for (const set of [...Object.keys(GARMENTS).map((g) => [g]), ...outfits]) {
+    try {
+      body.wear(set); const raw = inspect(body.worn), open = holes(body.worn), want = 1 + new Set(Array.from(body.worn.lump ?? []).filter((x) => x > 1)).size + (body.worn.drape ? 1 : 0);
+      if (open || raw.pieces !== want || !body.worn.pos.every(Number.isFinite)) oops(tag, set.join('+'), `${open} open edges, ${raw.pieces} pieces instead of ${want}`);
+    } catch (e) { oops(tag, set.join('+'), e.message); }
+  }
+  for (const set of outfits) for (const p of [{ id: 'standing', pose: lib.stand }, ...lib.list.filter((x) => all || ['hips', 'kneel', 'splits'].includes(x.id))]) {
+    let r; try { body.wear(set).set(p.pose); for (const h of [0.2, 0.23, 0.27]) { const s = solidify({ pos: body.figure(), idx: body.worn.idx }, h, 0.01); r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], EXPORT); if (r.solid && r.pieces === 1) break; } } catch (e) { oops(tag, set.join('+'), p.id, e.message); continue; }
+    runs++; if (!r.solid || r.pieces !== 1) oops(tag, set.join('+'), p.id, `closed ${r.solid}, ${r.pieces} pieces`);
+  }
+}
+if (body.wear([]).reshape({}).data !== was) oops('back at 100 it is not the same body');
+console.log(bad ? `${LOOK}: ${bad} PROBLEMS` : `${LOOK}: ${mine.length} shapes, all ${runs} exports are one closed piece`);
+process.exit(bad ? 1 : 0);

@@ -1,0 +1,20 @@
+{
+  "name": "mini-muster",
+  "version": "1.0.0",
+  "description": "Pose, dress and export 8 mm miniatures",
+  "scripts": {
+    "test": "node test/parts.mjs && node test/print.mjs",
+    "build": "node build.mjs",
+    "start": "node build.mjs && node serve.mjs"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0 AND CC-BY-NC-SA-4.0",
+  "type": "module",
+  "dependencies": {
+    "manifold-3d": "^4.0.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "esbuild": "^0.28.2"
+  }
+}

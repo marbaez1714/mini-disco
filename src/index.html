@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mini Muster</title>
+<meta name="claude:search" content="Mini Muster makes low-poly people for 8 mm (Epic scale) resin printing. Drag a figure's hands, feet, head and hips to pose it, choose from three hairstyles, hats, tops, bottoms, shoes and pieces of gear, then save it as an STL on pins, a round base or bare feet. Looks like a hobby bench with a green cutting mat. Also called a miniature poser or character creator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>/*CSS*/</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="view" aria-label="The figure, in 3D. Use the Body parts list to pose with the keyboard."></canvas>
+  <div id="title">
+    <label for="name">Name</label>
+    <input id="name" maxlength="28" spellcheck="false" autocomplete="off">
+  </div>
+  <div id="tools">
+    <button id="undo" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4.5 10H14a5.5 5.5 0 0 1 0 11h-3"/></svg></button>
+    <button id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 5 5 5-5 5M19.5 10H10a5.5 5.5 0 0 0 0 11h3"/></svg></button>
+    <button id="front" aria-label="Front view" title="Front view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9 10v1M15 10v1M8.5 14.5c2 2 5 2 7 0"/></svg></button>
+    <button id="sound" aria-label="Sound" aria-pressed="false" title="Sound"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5M21 9.5l-5 5"/></svg></button>
+  </div>
+  <div id="parts" role="listbox" tabindex="0" aria-label="Body parts"></div>
+  <p id="hint" class="gone">Drag a hand to pose</p>
+  <div id="chip" hidden><b></b><button id="limbReset">Reset</button><button id="limbCopy">Copy to other side</button></div>
+  <div id="actions">
+    <button id="stand">Stand up</button>
+    <button id="surprise"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><g class="pip"><circle cx="8.5" cy="8.5" r="1.5"/><circle cx="15.5" cy="8.5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="8.5" cy="15.5" r="1.5"/><circle cx="15.5" cy="15.5" r="1.5"/></g></svg>Shuffle</button>
+    <button id="flip">Flip</button>
+  </div>
+</main>
+<aside id="panel" aria-label="Pose, clothes and export">
+  <div id="make">
+    <div id="tabs" role="tablist" aria-label="What to change"></div>
+    <div id="types" role="tablist" aria-label="Type of clothing"></div>
+    <div id="body"></div>
+    <div id="foot"><button id="export" class="big">Export STL</button></div>
+  </div>
+  <section id="print" hidden aria-labelledby="printTitle">
+    <h2 id="printTitle" tabindex="-1">Export STL</h2>
+    <label class="row" for="file">File name</label>
+    <div class="field"><input id="file" maxlength="60" spellcheck="false" autocomplete="off"><span>.stl</span></div>
+    <fieldset><legend>Scale</legend><div id="sizes"></div><small>Measured from the soles to the eyes of a standing figure.</small></fieldset>
+    <fieldset><legend>Mount</legend><div id="mounts"></div><small id="mountWhy"></small></fieldset>
+    <div id="true"><div id="ruler"></div><canvas id="tiny"></canvas><p>About actual size on most screens. The ruler is 10 mm.</p></div>
+    <p id="facts" aria-live="polite"></p>
+    <p class="note">Set your slicer to millimetres. STL has no colour.</p>
+    <p id="result" role="status"></p>
+    <div id="printFoot"><button id="back">Back</button><button id="save" class="big">Download STL</button></div>
+  </section>
+</aside>
+<div id="live" aria-live="polite"></div>
+<div id="nogl" hidden><h1>Mini Muster needs 3D graphics</h1><p>Your browser couldn't start WebGL. Turn on hardware acceleration, or try another browser.</p></div>
+<script>/*JS*/</script>
+</body>
+</html>
