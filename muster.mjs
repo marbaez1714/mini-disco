@@ -56,7 +56,7 @@ export async function open({ dist = false, out = at('test/tmp/agent'), size = [1
     const child = spawn(browser(), [...(show ? [] : ['--headless=new']), '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--disable-sync', '--mute-audio', '--force-prefers-reduced-motion',
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--enable-unsafe-swiftshader', '--force-device-scale-factor=1', `--window-size=${size}`, 'about:blank'], { stdio: 'ignore' });
     let over = false; for (const e of ['exit', 'error']) child.once(e, () => { over = true; });
-    undo.push(() => { child.kill(); });
+    undo.push(() => { child.kill(); child.unref(); });      // not waited for: on a busy computer Windows can take minutes to let go of it
     if (child.pid) spawn(process.execPath, ['-e', WATCH, process.pid, child.pid, profile], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     let port; for (let i = 0; i < 300 && !port; i++) { if (over) fail('The browser stopped before it was ready'); try { port = +readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { await sleep(50); } }
     if (!port) fail('The browser did not start in 15 seconds');
