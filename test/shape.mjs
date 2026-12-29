@@ -19,7 +19,7 @@ const shapes = [...ends, end(0), end(1), end(0, { build: 130, waist: 140, hips: 
 const outfits = [[], ['tshirt', 'trousers', 'boots', 'bob'], ['jacket', 'longsleeve', 'skirt', 'shoes', 'long'], ['hazmat'], ['hoodie', 'shorts', 'shoes', 'hardhat', 'backpack', 'fullbeard'], ['coat', 'dress', 'boots', 'knight']];
 /** Sides of facets without a neighbour. Where a surface only touches itself (a side used twice each way) it is still closed, and the export joins it. */
 const holes = ({ idx }) => { const E = new Map(); for (let t = 0; t < idx.length; t += 3) for (let k = 0; k < 3; k++) { const a = idx[t + k], b = idx[t + (k + 1) % 3], key = a < b ? a * 1e6 + b : b * 1e6 + a; E.set(key, (E.get(key) ?? 0) + (a < b ? 1 : -1)); } return [...E.values()].filter(Boolean).length; };
-const CM = 96.57 / 180, DIP = 1.5, mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+const CM = 96.57 / 180, DIP = 0.75, mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
 /** How far the edge a skirt hangs from goes in at the middle of the front, next to the sides of it, in cm. */
 const dip = ({ pos, drape: { rim } }) => { const at = rim.map((v) => [Math.abs(pos[v * 3]) / CM, pos[v * 3 + 2] / CM]).filter(([x, z]) => z > 0 && x < 10); return mean(at.filter(([x]) => x > 5).map((p) => p[1])) - mean(at.filter(([x]) => x < 2).map((p) => p[1])); };
 /** Whether the strap of this umbrella lies round its cloth, with some to spare at both ends. */
