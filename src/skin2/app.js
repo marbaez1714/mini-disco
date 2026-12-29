@@ -558,14 +558,15 @@ function randomClothes() {
   let ids = Object.values(on); if (MODES[on.mode]?.limbs) { const one = any(Object.keys(LIMBS)); for (const slot in LIMBS) ids = withLimb(ids, slot, slot === one || Math.random() < 0.2 ? any(['half', 'none']) : 'whole'); }
   return ids;
 }
-/** Another random figure on the same body: pose, clothes and props, as one step. A saved figure is left as it was saved. */
+/** Another random figure on the same body: a version of some other pose (noise.js), clothes and props, as one step. A saved figure is left as it was saved. */
 function shuffle() {
-  if (drag) return; const p = any(lib.list.filter((x) => !known(x) || !isPose(x.pose, pose))), fig = current() && { name, id: openId };
+  if (drag) return; const old = plainOf.get(pose) ?? pose, p = any(lib.list.filter((x) => !known(x) || !isPose(x.pose, old))), fig = current() && { name, id: openId };
   select(null);
   change(() => {
     if (fig) { setOpen(null); name = freeName(BLANK.name); $('name').value = name; }
     const w = randomClothes(); if (tidy(w).some((x) => GARMENTS[x].slot === 'outfit')) { under = []; write(UNDER_KEY, under); }
     wear(w); show(copyPose(lib.list.find((x) => x.id === p.id).pose));      // of the body it is now: a mode may bring a build of its own
+    const plain = pose; show(noisy(poser, plain), plain);
     const want = {}, ids = Object.keys(PROPS);
     for (const s in HANDS) { want[s] = ''; if (Math.random() < PROP_ODDS) for (let n = 0; n < 3 && !want[s]; n++) { const id = any(ids), way = any(fitting(body, s, id)); if (way) want[s] = `${id}:${way}`; } }      // in a grip that has room in this pose
     hold(want);
