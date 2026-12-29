@@ -34,6 +34,10 @@
 .app #chip b{margin:0;font-weight:700;color:#f3cd6b}
 .app #chip button{display:grid;place-items:center;width:38px;height:38px;padding:0;flex:none}
 .app #chip svg{width:18px;height:18px}
+.app #notes .switch{padding:2px;margin-left:-3px;background:#ffffff1c}
+.app #chip .switch button{width:auto;height:34px;padding:0 13px;background:none}
+.app #chip .switch button:hover{background:#ffffff2b}
+.app #chip .switch button[aria-pressed=true]{background:var(--mustard);color:var(--ink)}
 #notes:has(#chip:not([hidden])) #hint{display:none}
 .app #stage:has(#chip:not([hidden])) #actions{visibility:visible}
 .printing #files,.printing #notes{display:none!important}
@@ -174,7 +178,9 @@ i.clowning{width:9px;height:13px;border-radius:2px;background:var(--c);animation
  .pick{font-size:14px;padding:3px 2px 6px}
  .slide input{height:38px}
 }
-@media(max-width:510px){      /* with a fifth button none of them has room for a word */
+@media(max-width:510px){
+ .app #chip:has(.switch:not([hidden]))>span{display:none}
+ /* with a fifth button none of them has room for a word */
  .app #actions:has(#eyes:not([hidden])) #surprise,.app #actions:has(#eyes:not([hidden])) #vary{width:46px;padding:0;gap:0;font-size:0}
  .app #actions:has(#eyes:not([hidden])) #vary span{display:none}
 }

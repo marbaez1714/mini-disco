@@ -139,7 +139,7 @@ for (const h in HANDLES) {
   a.renderOrder = 10; b.renderOrder = 11; g.add(a, b); over3d.add(g); dots[h] = { g, a, b, show: 0 };
 }
 // The ring round the selected body part, and the grip on it that turns the part (placeRing).
-const ring = { g: new THREE.Group(), arc: new THREE.Mesh(new THREE.TorusGeometry(1, 0.022, 6, 64), dotMat('#e3b23c')), grip: new THREE.Group(), at: V(), angle: 0, hover: false };
+const ring = { g: new THREE.Group(), arc: new THREE.Mesh(new THREE.TorusGeometry(1, 0.022, 6, 64), dotMat('#e3b23c')), grip: new THREE.Group(), at: V(), angle: 0, aside: 0, shift: V(), near: false, hover: false };
 {
   const a = new THREE.Mesh(new THREE.CircleGeometry(1, 28), dotMat('#e3b23c')), b = new THREE.Mesh(new THREE.CircleGeometry(0.5, 28), dotMat('#ffffff'));
   ring.arc.renderOrder = 12; a.renderOrder = 13; b.renderOrder = 14; ring.grip.add(a, b); ring.g.add(ring.arc, ring.grip); ring.g.visible = false; over3d.add(ring.g);
@@ -336,19 +336,41 @@ function cancelDrag() { if (drag?.mode === 'turn') ring.angle = drag.first; if (
 const NAMES = { pelvis: 'Hips', spine_01: 'Lower back', spine_02: 'Middle back', spine_03: 'Chest', neck_01: 'Neck', head: 'Head', clavicle: 'Collarbone', upperarm: 'Upper arm', lowerarm: 'Forearm', hand: 'Hand', thigh: 'Thigh', calf: 'Shin', foot: 'Foot' };
 const nice = (b) => { const m = /^(.*)_([lr])$/.exec(b); return m ? `${m[2] === 'l' ? 'Left' : 'Right'} ${NAMES[m[1]].toLowerCase()}` : NAMES[b]; };
 function select(bone) {
-  selected = bone ?? null; ring.angle = 0; ring.hover = false; glow(); $('chip').hidden = !selected; if (!selected) return;
-  partName.textContent = nice(selected); const side = /^hand_([lr])$/.exec(selected)?.[1]; if (side) useHand(side);      // the props are then for this hand
+  selected = bone ?? null; ring.hover = false; glow(); $('chip').hidden = !selected; useWay('turn'); if (!selected) return;
+  partName.textContent = nice(selected); wayBar.hidden = !hasWays(selected); partHint.textContent = hasWays(selected) ? 'Drag the gold knob to' : 'Drag the gold knob to turn it'; const side = /^hand_([lr])$/.exec(selected)?.[1]; if (side) useHand(side);      // the props are then for this hand
 }
 const partName = el('b'), partDone = el('button', { ariaLabel: 'Done', title: 'Done (Esc)', innerHTML: icon('<path d="m6 6 12 12M18 6 6 18"/>') }); partDone.onclick = () => select(null);
-const upright = (bone) => bone.startsWith('spine');      // the torso turns about the spine, everything else in the plane you see
-const ringAxis = (bone) => (upright(bone) ? V(0, 1, 0).applyQuaternion(body.turn(bone)) : camera.getWorldDirection(V()).negate());
+const upright = (bone) => bone.startsWith('spine');      // the torso turns about the spine, and limbs in the plane you see
+// The head, neck and hips turn about axes of their own, picked in the label: a face can then look aside while it is seen from the front.
+const WAYS = { turn: ['Turn', V(0, 1, 0)], nod: ['Nod', V(1, 0, 0)], tilt: ['Tilt', V(0, 0, 1)] }, hasWays = (bone) => ['head', 'neck_01', 'pelvis'].includes(bone); let way = 'turn';
+const wayButtons = Object.entries(WAYS).map(([id, [label]]) => { const b = el('button', { textContent: label, onclick: () => { useWay(id); say(`${nice(selected)}: ${label.toLowerCase()}`); } }); b.way = id; return b; });
+const partHint = el('span'), wayBar = el('div', { className: 'switch', role: 'group', ariaLabel: 'Which way to turn it' }, ...wayButtons);
+function useWay(id) { way = id; ring.angle = 0; redraw = true; for (const b of wayButtons) press(b, b.way === id); }
+const ringAxis = (bone, by = way) => (hasWays(bone) ? WAYS[by][1].clone().applyQuaternion(body.turn(bone)) : upright(bone) ? V(0, 1, 0).applyQuaternion(body.turn(bone)) : camera.getWorldDirection(V()).negate());
+/** Keep the grip on the stage and clear of the buttons, and on the head and hips also of their dot: further round the ring if it has to (`aside`), and where no place on the ring will do, with ring
+ *  and all beside the part (`shift`). `put`: where so many radians further round is. */
+function clearGrip(put) {
+  const low = [...around.bottom, ...boxes('chip', 'export')], high = [...around.top, ...boxes('front')], [w, h] = size, room = 20, [u, v] = hasWays(selected) ? toScreen(handleAt(poser, HANDLE_OF_BONE[selected])) : [NaN];
+  let least = Infinity; ring.shift.set(0, 0, 0);
+  for (let i = 0; i <= (ring.near ? 10 : 30) && least; i++) {
+    const a = THREE.MathUtils.degToRad(12) * Math.ceil(i / 2) * (i % 2 ? 1 : -1), [x, y] = toScreen(put(a));
+    const under = [...low, ...high].reduce((n, [l, t, r, b]) => n + Math.max(0, Math.min(x - l, r - x, y - t, b - y) + room), Math.max(0, room - x, x - w + room, room - y, y - h + room)), bad = under * 100 + (Math.max(0, 30 - Math.hypot(x - u, y - v)) || 0);
+    if (bad < least) { least = bad; ring.aside = a; }
+  }
+  if (least < 100) return;
+  const at = put(ring.aside), [x, y] = toScreen(at), s = perPixel() * at.distanceTo(camera.position), top = Math.max(0, ...high.map((b) => b[3])) + room, bottom = Math.min(h, ...low.filter((b) => b[0] < w).map((b) => b[1])) - room;
+  ring.shift.set(THREE.MathUtils.clamp(x, room, w - room) - x, y - Math.max(top, Math.min(bottom, y)), 0).multiplyScalar(s).applyQuaternion(camera.quaternion);
+}
 function placeRing() {
-  const b = selected, axis = drag?.axis ?? ringAxis(b), R = (b === 'pelvis' ? 28 : upright(b) ? 23 : b === 'head' ? 16 : 13) * tall(), c = b === 'head' ? body.carry(b, body.data.head[b].clone().add(V(0, 10 * tall(), 0))) : body.at(b);
-  // the grip starts at the side, or for the torso at the front, and stays where it is turned to
-  const from = (v) => v.addScaledVector(axis, -v.dot(axis)); let start = from(upright(b) ? camera.position.clone().sub(c).normalize() : V(1, 0.5, 0).applyQuaternion(camera.quaternion)); if (start.length() < 0.1) start = from(V(1, 0, 0).applyQuaternion(camera.quaternion));
-  ring.g.position.copy(c); ring.arc.quaternion.setFromUnitVectors(V(0, 0, 1), axis); ring.arc.scale.setScalar(R);
-  ring.grip.position.copy(start.normalize().applyAxisAngle(axis, ring.angle).multiplyScalar(R)); ring.grip.quaternion.copy(camera.quaternion);
-  const at = ring.at.copy(ring.grip.position).add(c); ring.grip.scale.setScalar(perPixel() * at.distanceTo(camera.position) * (ring.hover || drag?.mode === 'turn' ? 15 : 13));
+  const b = selected, turning = drag?.mode === 'turn', axis = turning ? drag.axis : ringAxis(b), c = b === 'head' && way !== 'turn' ? body.carry(b, body.data.head[b].clone().add(V(0, 10 * tall(), 0))) : body.at(b), eye = camera.position.clone().sub(c);
+  const R = Math.min((b === 'pelvis' ? 28 : upright(b) ? 23 : b === 'head' ? 16 : 13) * tall(), perPixel() * eye.length() * 0.4 * Math.min(...size));      // from close by it stays on the stage
+  // the grip starts at the side and stays where it is turned to; on a ring about the spine, or one seen from its edge, it starts at the near side and goes back there
+  if (!turning) ring.near = upright(b) || (hasWays(b) && Math.abs(axis.dot(eye)) < 0.5 * eye.length());
+  const from = (v) => v.addScaledVector(axis, -v.dot(axis)); let start = from(ring.near ? eye.normalize() : V(1, 0.5, 0).applyQuaternion(camera.quaternion)); if (start.length() < 0.1) start = from(V(1, 0, 0).applyQuaternion(camera.quaternion));
+  ring.arc.quaternion.setFromUnitVectors(V(0, 0, 1), axis); ring.arc.scale.setScalar(R);
+  start.normalize(); const put = (a) => start.clone().applyAxisAngle(axis, a).multiplyScalar(R); if (!turning) clearGrip((a) => put(a + (ring.near ? 0 : ring.angle)).add(c)); c.add(ring.shift); ring.g.position.copy(c);
+  ring.grip.position.copy(put(ring.angle + ring.aside)); ring.grip.quaternion.copy(camera.quaternion);
+  const at = ring.at.copy(ring.grip.position).add(c); ring.grip.scale.setScalar(perPixel() * at.distanceTo(camera.position) * (ring.hover || turning ? 15 : 13));
 }
 const onGrip = (at, touch) => { if (!ring.g.visible) return false; const [x, y] = toScreen(ring.at); return Math.hypot(x - at[0], y - at[1]) < (touch ? 30 : 20); };
 function startTurn(at) {
@@ -711,7 +733,7 @@ $('body').replaceChildren(...Object.values(panes));
 // --- the stage: name and saving, tools, notes --------------------------------------------------------------------------------
 const helpButton = el('button', { id: 'help', title: 'How it works', ariaLabel: 'How it works', textContent: '?' }), helpPanel = el('div', { id: 'helpPanel', className: 'pop', role: 'dialog', ariaLabel: 'How it works' }, el('dl', {}, ...[
   ['White dots', 'Drag one to move a hand, a foot, the head or the hips.'], ['Gold dots', 'Drag one to swing an elbow or a knee.'],
-  ['Click a body part', 'It gets a ring. Drag the gold knob on the ring to turn the part. Look from another side to turn it another way.'],
+  ['Click a body part', 'It gets a ring. Drag the gold knob on the ring to turn the part. Look from another side to turn it another way; for the head, neck and hips pick Turn, Nod or Tilt.'],
   ['Looking round', 'Drag the background to go round the figure. Scroll or pinch to zoom in on a spot; two fingers also move the view. Front view shows the whole figure again.'], ['Vary', 'Holds the pose differently: another lean, look, stance and arms. Each click gives a new version of the same pose.'], ['Eyes', 'Shows while a mascot costume with goofy eyes is on. Each click gives it other ones.'], ['Undo', 'Ctrl+Z takes back anything, also Shuffle.'],
 ].flatMap(([t, d]) => [el('dt', { textContent: t }), el('dd', { textContent: d })])));
 popUp(helpButton, helpPanel);
@@ -721,7 +743,7 @@ $('tools').append(lookButton, helpButton); $('tools').after(lookMenu, helpPanel,
 $('front').innerHTML = `${icon('<path d="M4 12a8 8 0 1 0 2.6-5.9M6.8 2.6v3.8h3.8"/>')}<span>Front view</span>`; $('front').removeAttribute('aria-label');
 $('stand').innerHTML = `${icon('<circle cx="12" cy="4.8" r="2.3"/><path d="M12 9v6M7 10l5-1 5 1M12 15l-2.5 6M12 15l2.5 6"/>')}<span>Stand up</span>`; $('flip').innerHTML = `${icon('<path d="M12 3v18M9 7l-5.5 10H9ZM15 7l5.5 10H15Z"/>')}<span>Mirror</span>`;
 const varyButton = el('button', { id: 'vary', title: 'Another version of this pose', innerHTML: `${icon('<circle cx="12" cy="4.8" r="2.3"/><path d="M12 9v6M8.5 11 12 9.6l3.5 1.4M12 15l-2.5 6M12 15l2.5 6M4.8 8c-1.5 2.5-1.5 5.5 0 8M19.2 8c1.5 2.5 1.5 5.5 0 8"/>')}<span>Vary</span>` }); varyButton.onclick = vary; $('surprise').after(varyButton, eyeButton);
-$('chip').replaceChildren(partName, el('span', { textContent: 'Drag the gold knob to turn it' }), partDone);
+$('chip').replaceChildren(partName, partHint, wayBar, partDone);
 $('stage').append(el('div', { id: 'notes' }, propNote, $('hint'), $('chip')));
 // the hint stays until the first drag, and does not come back after that
 const HINT_KEY = 'mini-muster-skin-hinted'; $('hint').textContent = 'Drag a dot to pose, the background to turn'; $('hint').hidden = !!read(HINT_KEY); $('hint').classList.remove('gone');
@@ -810,7 +832,7 @@ function tick(now) {
   for (const a in view) { const d = goal[a] - view[a]; if (!d) continue; going = true; view[a] = Math.abs(d) < 1e-4 ? goal[a] : view[a] + d * k; }
   const wanted = (h) => (noHandle(body, h) || printing || drag?.mode === 'orbit' || drag?.mode === 'pinch' ? 0 : h === (held ?? hover) ? 1 : posing() ? 0 : HANDLES[h].small ? 0.55 : 0.8);
   for (const h in dots) { const d = dots[h], by = wanted(h) - d.show; if (!by) continue; going = true; d.show = Math.abs(by) < 2e-3 ? wanted(h) : d.show + by * k; }
-  if (ring.angle && selected && upright(selected) && drag?.mode !== 'turn') { going = true; ring.angle = Math.abs(ring.angle) < 2e-3 ? 0 : ring.angle * (1 - k); }      // back to the front, where it can be dragged both ways
+  if (ring.angle && selected && ring.near && drag?.mode !== 'turn') { going = true; ring.angle = Math.abs(ring.angle) < 2e-3 ? 0 : ring.angle * (1 - k); }      // back to the near side, where it can be dragged both ways
   if (painter.moves && !calm.matches && now - animated > 30) going = true;      // a look that moves by itself, at 30 pictures a second
   still = !going; if (still) return; animated = now;
   const c = Math.cos(view.pitch);
@@ -861,5 +883,5 @@ window.muster = control({
   setUnder: (ids) => write(UNDER_KEY, under = ids), wearButton: (id) => wearButtons.find((b) => b.garment === id), lookButton: (id) => lookButtons.find((b) => b.look === id),
   toViewer: () => camera.getWorldDirection(V()).negate(), refresh: () => { still = false; redraw = true; }, settleProps: () => { if (body.stale || propsStale) drawProps(); },
   get pose() { return pose; }, get name() { return name; }, get lib() { return lib; }, get holding() { return holding; }, get under() { return under; }, get hand() { return hand; }, get tab() { return tab; }, get figs() { return figs; }, get gone() { return gone; },
-  get selected() { return selected; }, get printing() { return printing; }, get built() { return built; }, get look() { return painter.id; }, get busy() { return !!drag || !!shaping; }, get still() { return still; },
+  get selected() { return selected; }, get way() { return hasWays(selected) ? way : undefined; }, useWay, hasWays, ways: Object.keys(WAYS), knobAt: () => ring.at, get printing() { return printing; }, get built() { return built; }, get look() { return painter.id; }, get busy() { return !!drag || !!shaping; }, get still() { return still; },
 });

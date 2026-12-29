@@ -33,10 +33,10 @@ export const HELP = {
   pose: 'A pose from the library, "stand", or a pose as `figure` gives it: {"pose": "walk"}.',
   stand: 'The Stand up button.', vary: 'The Vary button.', mirror: 'The Mirror button.', shuffle: 'The Shuffle button.', undo: 'Undo a step.', redo: 'Redo a step.',
   drag: 'Drag a dot: {"drag": {"handle": "hand_l", "by": [5, 20, 0]}} or "to" for a place. In units (a standing man is 97): x to the figure\'s left, y up, z to the front. It is the wrist or ankle that goes there, as far as the body can; the answer says where the dot ended up.',
-  turn: 'Turn a body part, as with the ring: {"turn": {"part": "head", "by": 30}} in degrees, about the axis you see, or "axis": [x, y, z]. It stops at the limit of the joint.',
-  select: 'Click a body part: {"select": "upperarm_l"}, or null for none.',
+  turn: 'Turn a body part, as with the ring: {"turn": {"part": "head", "by": 30}} in degrees, about the axis you see, or "axis": [x, y, z]. It stops at the limit of the joint. The head, neck_01 and pelvis go one of three ways instead, {"turn": {"part": "head", "by": 30, "way": "nod"}}: turn (to the figure\'s left), nod (down) or tilt (to its right); turn if you do not say.',
+  select: 'Click a body part: {"select": "upperarm_l"}, or null for none. For the head, neck_01 and pelvis also which way the knob turns it: {"select": {"part": "head", "way": "nod"}}.',
   boop: 'Click the nose (or button) of the costume.',
-  where: 'Where every dot is, in the world and on the page (for `mouse`).',
+  where: 'Where every dot is, in the world and on the page (for `mouse`), and the `knob` that turns the selected part.',
   view: 'The camera: "front" shows the whole figure, clear of the buttons; or {"view": {"yaw": 90, "pitch": 10, "dist": 60, "at": [0, 90, 0]}}, in degrees; yaw 90 looks at the figure\'s left side, `at` is the place it looks at. In `state`, `whole` says whether all of the figure is to be seen.',
   look: `How it is drawn: ${Object.keys(STYLES).join(', ')}.`,
   tab: 'Open a tab of the panel.', hand: 'The hand the Props tab is for: "l" or "r".',
@@ -109,6 +109,8 @@ export function control(app) {
   const main = () => { ready(); if (app.printing) fail('The Export screen is open: {"screen": "main"} first'); };
   const grown = (id) => { if (LIMB_WEAR[id]) fail(`${quote(id)} is a limb: use {"limbs": {"${LIMB_WEAR[id].slot}": "${LIMB_WEAR[id].limb}"}}`); if (EYE_WEAR[id]) fail(`${quote(id)} is an eye: use {"eyes": {"${EYE_WEAR[id].slot}": "${EYE_WEAR[id].eye}"}}`); return oneOf(id, clothing, 'garment'); };
 
+  const wayFor = (part, way) => { oneOf(way, app.ways, 'way'); if (!app.hasWays(part)) fail(`Only these turn in ways of their own: ${body.names.filter(app.hasWays).join(', ')}`); };
+
   const worn = (ids) => { if (!Array.isArray(ids)) fail(`wear needs a list, not ${quote(ids)}`); return ids.map((id) => oneOf(id, Object.keys(GARMENTS), 'garment')); };
   function heldBy(x) {
     fields(x, Object.keys(HANDS), 'hold'); const out = {};
@@ -132,7 +134,7 @@ export function control(app) {
       body: LOOK, name: app.name, shape: { ...body.shape }, wear: clothes(body.wearing), props: { ...app.holding }, pose: poseId(), varied: !!off && off !== p,
       ...(mode()?.limbs && { limbs }), ...(mode()?.gaze && { eyes: Object.fromEntries(body.wearing.filter((x) => EYE_WEAR[x]).map((x) => [EYE_WEAR[x].slot, EYE_WEAR[x].eye])) }),
       lowest: round(body.lowest()), undo: app.past.length, redo: app.future.length, open: now?.name ?? null, unsaved: app.unsaved(), figures: app.figs.map((f) => f.name),
-      view: { yaw: round(deg(app.goal.yaw), 1), pitch: round(deg(app.goal.pitch), 1), dist: round(app.goal.dist, 1), at: [app.goal.x, app.goal.y, app.goal.z].map((v) => round(v, 1)), whole: app.whole() }, look: app.look, tab: app.tab, hand: app.hand, selected: app.selected, screen: app.printing ? 'export' : 'main',
+      view: { yaw: round(deg(app.goal.yaw), 1), pitch: round(deg(app.goal.pitch), 1), dist: round(app.goal.dist, 1), at: [app.goal.x, app.goal.y, app.goal.z].map((v) => round(v, 1)), whole: app.whole() }, look: app.look, tab: app.tab, hand: app.hand, selected: app.selected, ...(app.way && { way: app.way }), screen: app.printing ? 'export' : 'main',
       notes: notes(), said: $('live').textContent,
     };
   }
@@ -200,12 +202,12 @@ export function control(app) {
       body.set(app.pose); const at = (v) => v.toArray().map((n) => round(n)); return { from: at(from), to: at(handleAt(poser, x.handle)) };
     },
     async turn(x) {
-      main(); fields(x, ['part', 'by', 'axis'], 'turn', ['part', 'by']); oneOf(x.part, body.names, 'part'); number(x.by, 'by', -360, 360); const axis = x.axis && triple(x.axis, 'axis'); if (axis?.length() === 0) fail('axis must point somewhere'); await settle(); body.set(app.pose);
-      const before = copyPose(app.pose), turned = turnPart(body, x.part, axis?.normalize() ?? app.ringAxis(x.part))(rad(x.by)); app.posed(); app.commit(app.land(app.pose), before); return { turned: round(deg(turned), 1) };
+      main(); fields(x, ['part', 'by', 'axis', 'way'], 'turn', ['part', 'by']); oneOf(x.part, body.names, 'part'); number(x.by, 'by', -360, 360); const axis = x.axis && triple(x.axis, 'axis'); if (axis?.length() === 0) fail('axis must point somewhere'); if (x.way !== undefined) wayFor(x.part, x.way); await settle(); body.set(app.pose);
+      const before = copyPose(app.pose), turned = turnPart(body, x.part, axis?.normalize() ?? app.ringAxis(x.part, x.way ?? 'turn'))(rad(x.by)); app.posed(); app.commit(app.land(app.pose), before); return { turned: round(deg(turned), 1) };
     },
-    select(x) { main(); app.select(x === null ? null : oneOf(x, body.names, 'part')); },
+    select(x) { main(); if (!isObject(x)) return app.select(x === null ? null : oneOf(x, body.names, 'part')); fields(x, ['part', 'way'], 'select', ['part']); oneOf(x.part, body.names, 'part'); if (x.way !== undefined) wayFor(x.part, x.way); app.select(x.part); if (x.way) app.useWay(x.way); },
     boop(x) { nothing(x, 'boop'); main(); if (!mode()?.boop) fail('Nothing to boop: this costume has no nose for it'); app.honk(); return { said: $('live').textContent }; },
-    async where(x) { nothing(x, 'where'); await settle(); body.set(app.pose); const box = $('view').getBoundingClientRect(); return Object.fromEntries(Object.keys(HANDLES).filter((h) => !noHandle(body, h)).map((h) => { const p = handleAt(poser, h), [a, b] = app.toScreen(p); return [h, { world: p.toArray().map((n) => round(n)), page: [Math.round(a + box.left), Math.round(b + box.top)] }]; })); },
+    async where(x) { nothing(x, 'where'); await settle(); body.set(app.pose); const box = $('view').getBoundingClientRect(); const at = (p) => { const [a, b] = app.toScreen(p); return { world: p.toArray().map((n) => round(n)), page: [Math.round(a + box.left), Math.round(b + box.top)] }; }; return { ...Object.fromEntries(Object.keys(HANDLES).filter((h) => !noHandle(body, h)).map((h) => [h, at(handleAt(poser, h))])), ...(app.selected && !app.printing && { knob: at(app.knobAt()) }) }; },
     async view(x) {
       ready(); if (x === 'front') app.toFront(); else { fields(x, ['yaw', 'pitch', 'dist', 'at'], 'view'); const { yaw, pitch, dist } = x, at = x.at !== undefined && triple(x.at, 'at'); if (yaw !== undefined) number(yaw, 'yaw'); if (pitch !== undefined) number(pitch, 'pitch', -6, 83); if (dist !== undefined) number(dist, 'dist', app.NEAR, 460); Object.assign(app.goal, at && { x: at.x, y: at.y, z: at.z }, yaw !== undefined && { yaw: rad(yaw) }, pitch !== undefined && { pitch: rad(pitch) }, dist !== undefined && { dist }); }
       await settle();
