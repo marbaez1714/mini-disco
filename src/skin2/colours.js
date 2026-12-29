@@ -32,6 +32,7 @@ const GLOVES = '#4f9bbd';                     // the hands of the hazmat suit
 export const PROP_COLOURS = { mug: '#d9574a', phone: '#2f3439', stick: '#9a6a40', bag: '#5b9c6a',
   sword: ['#b9c0c6', '#c79a3c', '#6b3f2a', '#c79a3c'], shield: ['#8b9096', '#b5402f', '#c79a3c', '#6b3f2a'], staff: ['#7b5a3c', '#7b5a3c', '#4fb0c4'], axe: ['#7b5a3c', '#b9c0c6', '#b9c0c6', '#565d65'],
   hammer: ['#b8642f', '#8b9096'], wrench: '#a3abb3', book: ['#8a3f4a', '#efe8d6'], torch: ['#d8a02c', DARK, '#f7efb5', '#b8443c'], toolbox: ['#c23b32', '#a02f28', DARK, '#c9c6bd', '#c9c6bd', '#c9c6bd', '#c9c6bd', DARK, DARK], umbrella: ['#2f7f86', '#9a6a40', DARK, '#565d65'],
+  pan: ['#3d434a', '#b0703f', '#a3abb3', '#5d656d'], firstaid: ['#f1eee6', '#2f8f7f', '#c23b32', '#c23b32', '#2f8f7f', '#2f8f7f', '#2f8f7f', '#a3abb3', '#a3abb3'],
 };
 
 /** The mode a dressed body is in, if any. */

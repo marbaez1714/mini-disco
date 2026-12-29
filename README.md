@@ -121,7 +121,7 @@ and what to click. To add one, add an entry; the button, the pose, Shuffle and t
 ### Props
 
 A mug, phone, walking stick, tools, weapons and more in either hand (Props in the app, or `?props=mug:rim,stick` for left, right). They are in `src/skin2/props.js`,
-`props-everyday.js` and `props-fantasy.js`; to add one, add an entry to `PROPS` with its `grips`, and the app's buttons, the pictures and the tests pick it up.
+`props-everyday.js`, `props-fantasy.js` and `props-more.js` (frying pan, first-aid case); to add one, add an entry to `PROPS` with its `grips`, and the app's buttons, the pictures and the tests pick it up.
 
 - **Grips.** Every prop has four, picked under Grip once a hand holds it: a mug by the handle, round the side, from above or on the palm. A grip is fixed: the prop lies in one place in the hand, and
   neither it nor the fingers move when the figure is posed. `ways.js` has the places to choose from (`fist`, `capped`, `tray`, `pinch`, `hugged`, `backed`, `hung`, `crook`). What a hand holds is

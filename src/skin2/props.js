@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { FANTASY } from './props-fantasy.js';
 import { everyday } from './props-everyday.js';
+import { more } from './props-more.js';
 import { applyGrips, close, feels, handShape, places, skin, weld } from './grip.js';
 import { SOFT } from './hair-more.js';
 import { about, ALONG, crook, fist, held, hugged, hung, OUT, swung, THUMB, tray, V } from './ways.js';
@@ -115,6 +116,7 @@ export const PROPS = {
   } },
   ...FANTASY,
   ...everyday({ loft, round, bar, tube }),
+  ...more({ loft, round }),
 };
 /** What a hand holds, 'mug:rim', taken apart: { id, way, prop, grip }; null if it is empty or not known. A prop without a grip we know has its first one. */
 export function heldAs(what) {
