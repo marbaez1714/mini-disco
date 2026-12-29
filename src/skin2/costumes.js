@@ -652,9 +652,10 @@ function make(b, worn) {
     return (laid[on][v] = q);
   };
   let skin; const made = lists(), bare = new Array(V.length), nodes = [];
-  const use = (v, on) => {
-    const list = on ? made[on] : bare; if (list[v] !== undefined) return list[v];
-    const { p, w, c, mix } = V[v], patch = on && L[on].patch ? on : null, cloth = on && !patch && fit[on], turned = cloth ? cloth.follow(w) : w; list[v] = nodes.length;
+  /** The point of layer `on` at corner v, as facet `t` of it has it. */
+  const use = (v, on, t) => {
+    const list = on ? made[on] : bare, i = v + (apart.get(v)?.get(t) ?? 0) * V.length; if (list[i] !== undefined) return list[i];
+    const { p, w, c, mix } = V[v], patch = on && L[on].patch ? on : null, cloth = on && !patch && fit[on], turned = cloth ? cloth.follow(w) : w; list[i] = nodes.length;
     return nodes.push({ p: [...place(v, on)], s: p, c, w: turned, hold: !!cloth && cloth.bend(turned), arm: m.arm(w), mix, on: patch ? null : on, patch, least: on ? 0.5 * CM * (ids.length - rank.get(on)) : 0, lump: 0 }) - 1;
   };
   let faces = [], hung, falls;
@@ -684,12 +685,19 @@ function make(b, worn) {
     return left;
   }
   const side = sides(tris, V.length);
-  for (const { v, on } of tris) faces.push({ v: L[on]?.patch ? v : [use(v[0], on), use(v[1], on), use(v[2], on)], on });
+  // Where a hem comes back to a corner it already goes through, the cloth on either side has a point of its own there, or its ledges would share a side.
+  const apart = new Map(), met = new Map();                                            // apart: corner -> facet -> which of those points, if not the first
+  for (const t of tris) if (t.on && !L[t.on].patch) for (let k = 0; k < 3; k++) {
+    const a = t.v[k], other = side(t.v[(k + 1) % 3], a)?.on, key = a * 256 + rank.get(t.on); if (other === t.on || L[other]?.patch || (other && rank.get(other) < rank.get(t.on))) continue;
+    const n = met.get(key) ?? 0; met.set(key, n + 1); if (!n || new Set(tris.filter((x) => x.v.includes(a)).map((x) => x.on)).size > 2) continue;
+    if (!apart.has(a)) apart.set(a, new Map()); for (let x = t; x?.on === t.on; x = side(a, x.v[(x.v.indexOf(a) + 2) % 3])) apart.get(a).set(x, n);
+  }
+  for (const t of tris) { const { v, on } = t; faces.push({ v: L[on]?.patch ? v : [use(v[0], on, t), use(v[1], on, t), use(v[2], on, t)], on }); }
   // The ledge at each hem: from the edge of the cloth in to what is under it.
-  for (const { v, on } of tris) if (on) for (let k = 0; k < 3; k++) {
-    const a = v[k], c = v[(k + 1) % 3], other = side(c, a)?.on;
+  for (const t of tris) if (t.on) for (let k = 0; k < 3; k++) {
+    const { v, on } = t, a = v[k], c = v[(k + 1) % 3], other = side(c, a)?.on;
     if (other === on || (L[on].patch && (!other || L[on].joins === other)) || L[other]?.joins === on || (other && rank.get(other) < rank.get(on))) continue;       // once per edge, from the outer side
-    const A = use(a, on), C = use(c, on), D = use(a, other), E = use(c, other); faces.push({ v: [C, A, D], on: null, part: on }, { v: [C, D, E], on: null, part: on });
+    const A = use(a, on, t), C = use(c, on, t), D = use(a, other), E = use(c, other); faces.push({ v: [C, A, D], on: null, part: on }, { v: [C, D, E], on: null, part: on });
   }
   // Where three layers meet at one point (a jacket's edge crossing the hem of a T-shirt) the ledges leave a small gap: close it.
   const fans = new Map(), two = new Array(V.length); for (const { v, on } of tris) for (const i of v) { const x = (two[i] ??= [on]); if (x.length < 3 && !x.includes(on)) x.push(on); }
