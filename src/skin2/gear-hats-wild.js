@@ -63,7 +63,7 @@ function cone(b) {
   const foot = (y, r, c) => [[r - c, r], [r, r - c], [r, c - r], [r - c, -r], [c - r, -r], [-r, c - r], [-r, r - c], [c - r, r]].map(([x, z]) => [x, y, MID + z]), at = (y) => 12.7 - (y - 8) * 0.262, slice = (a, c, o) => drum([0, 0, MID], UP, 12, [[a, at(a) + o], [c, at(c) + o]]);
   return onHead(b, [
     drum([0, 0, MID], UP, 12, [[7, at(7)], [44.4, at(44.4)], [45.4, at(44.4) - 1]]), slice(17, 24, 0.7), slice(30, 36, 0.7),
-    loft([foot(5, 14.2, 3.4), foot(8.7, 14.2, 3.4), foot(9.5, 13.4, 3.1)])]);
+    loft([foot(5, 14.2, 4), foot(8.7, 14.2, 4), foot(9.5, 13.4, 3.7)])]);
 }
 
 export const WILD_HATS = { sombrero, viking, crown, propeller, saucepan, cone };
