@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node test/parts.mjs && node test/print.mjs",
     "build": "node build.mjs",
+    "muster": "node muster.mjs",
     "start": "node build.mjs && node serve.mjs"
   },
   "license": "PolyForm-Noncommercial-1.0.0 AND CC-BY-NC-SA-4.0",

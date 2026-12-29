@@ -233,13 +233,13 @@ const feelers = once((solid) => {
 });
 /** How badly a grip would print, 0 if it is sound: fingers or thumb off it, sunk in deeper than it takes, or too little of the hand fused to it. */
 const FUSED = 22, poor = (body, grip) => (grip.poor ??= (() => { const { fingers, thumb } = grip.feel(), deep = -Math.min(...fingers, thumb), on = fingers.filter((x) => x < 0.35).length; return Math.max(0, 3 - on) + Math.max(0, 3 - grip.done.filter(Boolean).length) / 5 + Math.max(0, thumb - 0.35) + Math.max(0, deep - 0.65) + Math.max(0, FUSED - sum(weld(holders(body), measure(body).hands.l, grip))) / 10; })()), sum = ({ palm, fingers, thumb }) => fingers.reduce((a, b) => a + b, palm + thumb);
-/** A prop as it lies in the hands of this body in one of its grips, and how they close on it: { g, near, grip }. Settled once: the first of the
+/** A prop as it lies in the hands of this body in one of its grips, and how they close on it: { g, near, grip }. `least`: a stick not held to stand on is never shorter, however low the hands of this body hang. Settled once: the first of the
  *  grip's `ways` that would print well, or else the best of them. `near`: the prop as the hand feels it. */
 function settle(body, { id, way, prop, grip: { ways, hold, swings } }) {
   const m = measure(body), key = `${id}:${way}`; if (m.settled.has(key)) return m.settled.get(key);
   let best = null;
   ways(m.places).forEach((g, i) => {
-    if (best?.bad === 0) return; for (const k of ['length', 'above', 'below']) if (g[k]) g[k] *= m.long;
+    if (best?.bad === 0) return; for (const k of ['length', 'above', 'below']) if (g[k]) g[k] = Math.max(g[k] * m.long, g.least ?? 0);
     const solids = (swings ?? prop.solids)(g), grip = close(holders(body), m.hands.l, () => solids.map(({ pts, idx }) => ({ pts: pts.map((p) => put(g, p)), idx })), inHand(hold, g), `${key}#${i}`), worth = poor(body, grip), bad = worth && worth + 0.02 * i;      // a sound one always wins, or else the nearest to the wanted one
     if (!best || bad < best.bad) best = { g, grip, bad };
   });

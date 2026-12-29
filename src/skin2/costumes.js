@@ -339,7 +339,7 @@ function tailor(b, g) {
       push(cx, cz, (dx, dz, r) => fall(dx, dz, r) + e + f, 1);
       const gap = 0.7 * CM; if (Math.abs(q[0]) < gap || q[0] * p[0] < 0) q[0] = Math.sign(p[0]) * gap;      // the legs stay two legs
     } else if (p[1] < m.chest) {
-      const under = smooth(0.05, 0.5, -n[1]) * smooth(m.crotch + 6 * CM, m.crotch, p[1]);          // the underside of the crotch
+      const under = !g.leg ? 0 : smooth(0.05, 0.5, -n[1]) * smooth(m.crotch + 6 * CM, m.crotch, p[1]);          // the underside of the crotch, which only trouser legs cover: a hem above it hangs straight past
       const off = (1 - smooth(0.2, 0.5, arm)) * (1 - under), y = Math.max(p[1], m.crotch + 1);
       push(0, m.z0, (dx, dz, r) => drape(m.trunk, y, g.neck ? m.chest : top, dx, dz, r, g.hang) + e, off);
       q[1] -= (g.drop ?? 0) * CM * under;

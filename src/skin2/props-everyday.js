@@ -64,15 +64,16 @@ export function everyday({ loft, round, bar, tube }) {
     ...[-1, 1].map((s) => bar([[5.4 * s, -6.6], [5.2 * s, 0.9]], 2.1, 2.4)),
   ];
 
-  // Umbrella, rolled up: a hooked handle on the shaft of the walking stick.
+  // Umbrella, rolled up: a hooked handle on the shaft of the walking stick. A short one is smaller in all its parts, or the cloth would fold up into its strap.
   const star = (r, y, turn) => Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * 2 * Math.PI + turn, k = i % 2 ? 0.7 * r : r; return V(Math.cos(a) * k, y, Math.sin(a) * k); });
-  const NECK = -9.2, umbrella = ({ length: l }) => {
-    const mid = (NECK - l + 5) / 2;
+  const umbrella = ({ length: l }) => {
+    const k = Math.min(1, l / 32), NECK = Math.min(-4, -9.2 * k);
+    const mid = (NECK - l + 5 * k) / 2;
     return [
-      loft([round(10, 1.15, NECK + 0.6), star(3.1, NECK, 0), star(2.6, mid, 0.5), star(1.9, -l + 5.6, 1), round(10, 1.15, -l + 4.6)]),
+      loft([round(10, 1.15, NECK + 0.6), star(3.1, NECK, 0), star(2.6, mid, 0.5), star(1.9, -l + 5.6 * k, 1), round(10, 1.15, -l + 4.6 * k)]),
       bar([[0, NECK - 1], [0, -1.6], [1.6, 0], [8.7, 0], [10.3, -1.6], [10.3, -4.6]], 2.6, 2.6),
-      loft([star(2.95, mid + 1.2, 0.42), star(2.85, mid - 1.2, 0.58)]),
-      loft([round(6, 1.2, -l), round(6, 1.2, -l + 6)]),
+      loft([star(2.95, mid + 1.2 * k, 0.42), star(2.85, mid - 1.2 * k, 0.58)]),
+      loft([round(6, 1.2, -l), round(6, 1.2, -l + 6 * k)]),
     ];
   };
 
@@ -112,8 +113,8 @@ export function everyday({ loft, round, bar, tube }) {
     umbrella: { label: 'Umbrella', upright: true, solids: umbrella, room: 0.4, grips: {
       down: { label: 'By the crook', stands: 'length', ways: crook({ r: 1.3, lean: 5 }), hold: { fingers: 'wrap', thumb: { line: [1, 0, 0] } } },
       lean: { label: 'Leaning on it', stands: 'length', ways: crook({ r: 1.3, lean: 80 }), hold: { fingers: [{ lay: [0, -1, 0] }, 'wrap', 'wrap', 'wrap'], thumb: 'meet' } },
-      point: { label: 'Pointing it', ways: fist({ r: 1.3, at: -5.4, lie: 30, flip: true, more: { length: 0.95 } }), hold: { fingers: 'wrap', thumb: 'lock' } },
-      middle: { label: 'By the middle', ways: fist({ r: 2.1, at: -19, lie: 5, more: { length: 0.95 } }), hold: { fingers: spread, thumb: 'meet' } },
+      point: { label: 'Pointing it', ways: fist({ r: 1.3, at: -5.4, lie: 30, flip: true, more: { length: 0.95, least: 36 } }), hold: { fingers: 'wrap', thumb: 'lock' } },
+      middle: { label: 'By the middle', ways: fist({ r: 2.1, at: -19, lie: 5, more: { length: 0.95, least: 36 } }), hold: { fingers: spread, thumb: 'meet' } },
     } },
   };
 }

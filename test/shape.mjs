@@ -1,12 +1,14 @@
 // BODY=Male|Female|Heavy node test/shape.mjs [--all] [--part=1/4]      (parts can run side by side)
 // Body proportions (src/skin2/shape.js): every slider at both ends, and mixes of them, bare and dressed. The soles stay on the floor, each
-// piece of clothing closes, every library pose can be worked out, and dressed figures export as ONE closed piece. --all exports every pose.
+// piece of clothing closes, every library pose can be worked out, and dressed figures export as ONE closed piece. Where a
+// skirt or the tails of a coat are sewn on, the front does not dip in towards the crotch, and an umbrella keeps its cloth and its strap apart. --all exports every pose.
 import Module from 'manifold-3d';
 import { buildStl, EYE_H } from '../src/solid.js';
 import { inspect, solidify } from '../src/skin/mesh.js';
 import { Body, LOOK } from '../src/skin2/body.js';
 import { GARMENTS } from '../src/skin2/costumes.js';
 import { Poser } from '../src/skin2/pose.js';
+import { onShow, PROPS } from '../src/skin2/props.js';
 import { library } from '../src/skin2/retarget.js';
 import { SHAPE } from '../src/skin2/shape.js';
 
@@ -17,12 +19,19 @@ const shapes = [...ends, end(0), end(1), end(0, { build: 130, waist: 140, hips: 
 const outfits = [[], ['tshirt', 'trousers', 'boots', 'bob'], ['jacket', 'longsleeve', 'skirt', 'shoes', 'long'], ['hazmat'], ['hoodie', 'shorts', 'shoes', 'hardhat', 'backpack', 'fullbeard'], ['coat', 'dress', 'boots', 'knight']];
 /** Sides of facets without a neighbour. Where a surface only touches itself (a side used twice each way) it is still closed, and the export joins it. */
 const holes = ({ idx }) => { const E = new Map(); for (let t = 0; t < idx.length; t += 3) for (let k = 0; k < 3; k++) { const a = idx[t + k], b = idx[t + (k + 1) % 3], key = a < b ? a * 1e6 + b : b * 1e6 + a; E.set(key, (E.get(key) ?? 0) + (a < b ? 1 : -1)); } return [...E.values()].filter(Boolean).length; };
+const CM = 96.57 / 180, DIP = 1.5, mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+/** How far the edge a skirt hangs from goes in at the middle of the front, next to the sides of it, in cm. */
+const dip = ({ pos, drape: { rim } }) => { const at = rim.map((v) => [Math.abs(pos[v * 3]) / CM, pos[v * 3 + 2] / CM]).filter(([x, z]) => z > 0 && x < 10); return mean(at.filter(([x]) => x > 5).map((p) => p[1])) - mean(at.filter(([x]) => x < 2).map((p) => p[1])); };
+/** Whether the strap of this umbrella lies round its cloth, with some to spare at both ends. */
+const rolled = ([cloth, , strap]) => { const [a, b] = [cloth, strap].map(({ pts }) => pts.map((p) => p.y)); return Math.max(...a) > Math.max(...b) + 1 && Math.min(...a) < Math.min(...b) - 1; };
 const body = new Body({}), was = body.data; let bad = 0, runs = 0; const oops = (...a) => { bad++; console.log('  PROBLEM', LOOK, ...a); };
 const [part, of] = (process.argv.find((a) => a.startsWith('--part='))?.slice(7) ?? '1/1').split('/').map(Number), mine = shapes.filter((_, i) => i % of === part - 1);
 for (const shape of mine) {
   const tag = JSON.stringify(shape); body.wear([]).reshape(shape); const low = Math.min(...body.data.pos.filter((_, i) => i % 3 === 1));
   if (!body.data.pos.every(Number.isFinite) || Math.abs(low) > 1e-3) oops(tag, 'soles at', low);
-  let lib; try { lib = library(new Poser(new Body(shape))); } catch (e) { oops(tag, 'poses', e.message); continue; }
+  for (const id of ['coat', 'skirt', 'dress']) { const d = dip(body.wear([id]).worn); if (!(d < DIP)) oops(tag, id, `the front dips in ${d.toFixed(1)} cm`); }
+  for (const id of ['', 'muscle', 'gnome']) { body.wear([id].filter(Boolean)); for (const g of Object.keys(PROPS.umbrella.grips)) { const u = onShow(body, `umbrella:${g}`).solids, long = -Math.min(...u.flatMap((x) => x.pts.map((p) => p.y))); if (!rolled(u) || !rolled(PROPS.umbrella.solids({ length: long * 0.75 }))) oops(tag, id, `umbrella:${g} is crumpled, ${long.toFixed(1)} long`); } }
+  body.wear([]); let lib; try { lib = library(new Poser(new Body(shape))); } catch (e) { oops(tag, 'poses', e.message); continue; }
   if ([lib.stand, ...lib.list.map((p) => p.pose)].some((p) => ![...p.root, ...Object.values(p.q).flat()].every(Number.isFinite))) oops(tag, 'a pose is not a number');
   for (const set of [...Object.keys(GARMENTS).map((g) => [g]), ...outfits]) {
     try {

@@ -23,6 +23,8 @@ npm start       # builds, then serves http://localhost:4173
 npm test        # checks every part is a closed solid, then exports 810 posed outfits
 ```
 
+`node muster.mjs script.json` runs the whole app by JSON, for tests and for coding agents: see [AGENTS.md](AGENTS.md). `node test/muster.mjs` checks it.
+
 | File | What it holds |
 |---|---|
 | `src/skin2/` | The app: `app.js` (screen, posing, export), `app.css` (its looks, on top of `src/style.css`, which it shares with the classic app), `bake-pictures.mjs` (the pictures on the buttons), `body.js` (the bodies and skinning), `shape.js` (body proportions), `bend.js` (joints bend without creases), `tree.js` (finds the nearest bit of skin quickly), `fit.js` (makes room for helmets and knee pads), `colours.js` (one plain colour per part, on screen only), `shaders.js` (the looks: Painted, Comic, Resin and so on), `drag.js` (dragging the dots, and turning a body part with the grip on its ring), `library.js` and `kit.js` (the poses), `vary.js` (variations of a pose), `props.js` (what the hands hold), `ways.js` (where a prop lies in the hand), `grip.js` (works out the fingers and thumb of each hold), `web.js` (the webbing that joins hand and prop), `looks/` (body data) |
@@ -93,13 +95,14 @@ Next to Clown mode (or `?wear=mascot,tshirt`), one or the other: a plush bear su
 ### The other modes
 
 Shark, Chicken, Frog, Hot dog and T. rex (`gear-mascots.js`), Zombie, Robot, Astronaut, Skeleton and Werewolf (`gear-monsters.js`), Baby, Garden gnome, Muscle and Wizard's mistake
-(`gear-people.js`), all in `src/skin2`. `modes.js` lists them and says what an entry can hold: the clothes it hides, how hats fit its head, its hands, build, colours, pose, cries, sound
+(`gear-people.js`) and Waifu (`gear-waifu.js`), all in `src/skin2`. `modes.js` lists them and says what an entry can hold: the clothes it hides, how hats fit its head, its hands, build, colours, pose, cries, sound
 and what to click. To add one, add an entry; the button, the pose, Shuffle and the tests pick it up. `mode-kit.js` has the shapes (`egg`, `snout`, `rope`, `spike`, `fin`, `crate`) and the places to put them (`onHead`, `trunk`, `onFeet`).
 
-- Baby, gnome, muscle, skeleton, werewolf and T. rex bring a `frame`: another build for the bare body itself (`framed` in `shape.js`), with the user's own sliders on top. The poses are then those of another body, so the app works them out again (`rebuilt` in `app.js`), and tests take theirs from `test/poses.mjs`.
+- Baby, gnome, muscle, skeleton, werewolf, waifu and T. rex bring a `frame`: another build for the bare body itself (`framed` in `shape.js`), with the user's own sliders on top. The poses are then those of another body, so the app works them out again (`rebuilt` in `app.js`), and tests take theirs from `test/poses.mjs`.
 - The zombie is plain on purpose: green skin, torn clothes and the bones of missing limbs, no added face, sounds or jokes. It can do without any arm or leg: under its picture there is a row for each, Whole, Half or Gone (`limbs` in its entry says what it starts with). A missing limb is worn like a garment (`?wear=zombie,arm_l-whole,leg_r-none`), so undo, saved figures and `--wear` in the tests know it. `limbs.js` cuts the figure after it is dressed, so any clothes will do; a hand that is gone holds nothing, and the figure is let down onto what is left of its legs (`lowest` in `body.js`). `ragged` tears the hems of whatever is worn.
 - A suit that bends with the spine (`bend` in `mode-kit.js`; hot dog, T. rex) takes `free: true`, so it hangs on the bones and not on the skin, and says from where it goes with the head alone, so the face stays in its hole. A solid only gives way to hands and shoulders if it has a `least`.
 - When things touch, nothing is crushed out of shape: a solid with a `least` moves aside whole, along with the pieces of its part that touch it, by 2 cm at most (`ASIDE` in `costumes.js`), and what is left overlaps. Hair keeps about half its thickness (`THICK`). Only cloth dents point by point.
+- Waifu is a grown anime heroine in a maid's dress, on any of the bodies. Her face is a smooth one laid over the figure's own and measured on it (`features`), and her tails are tied lower under a hat.
 - Parts with `bare: 'top'` (or `bottom`, `head`, `any`) are only there when nothing of the kind is worn, such as the gnome's hat and tunic.
 - `node test/loose.mjs rex run` says which piece of a figure comes off in a pose. `test/costumes.mjs --all --part=1/3` runs a third of the poses, to run side by side.
 

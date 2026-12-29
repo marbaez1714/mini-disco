@@ -1,0 +1,67 @@
+// node test/muster.mjs   (needs Chrome or Edge)
+// The JSON control of the app (muster.mjs, src/skin2/control.js) against the real app in a browser: every command there is does what it says, what is wrong is refused
+// with a reason and changes nothing, and the page reports no errors. Three browsers side by side.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { HELP } from '../src/skin2/control.js';
+import { open, OUTSIDE } from '../muster.mjs';
+
+const used = new Set(), out = resolve('test/tmp/muster'); let bad = 0;
+const name = (c) => (typeof c === 'string' ? c : Object.keys(c)[0]);
+/** The answers of these commands, which must all work. */
+const good = (app) => async (...commands) => { commands.forEach((c) => used.add(name(c))); const r = await app.run(commands); assert.ok(r.ok, JSON.stringify([r.steps.at(-1), r.errors])); return r.steps; };
+/** This command must be refused, for this reason, and leave the figure as it was. */
+const refused = (app) => async (command, why) => {
+  const [before] = (await app.run('figure')).steps, r = await app.run([command, 'state']), [after] = (await app.run('figure')).steps;
+  assert.equal(r.ok, false, `${JSON.stringify(command)} was not refused`); assert.equal(r.steps.length, 1, 'it went on after a mistake'); assert.match(r.steps[0].error, why); assert.deepEqual(after, before, `${JSON.stringify(command)} changed the figure`);
+};
+const bare = ({ do: _, ok, changed, ...rest }) => rest;
+
+const PARTS = {
+  async 'figure and clothes'(app) {
+    const go = good(app), no = refused(app);
+    await go({ add: ['tshirt', 'trousers'] }, { expect: { wear: ['tshirt', 'trousers'], undo: 2 } }, { remove: 'tshirt' }, { wear: ['jacket', 'shorts'] }, { expect: { wear: ['shorts', 'jacket'], undo: 4 } }, 'undo', { expect: { wear: ['trousers'], redo: 1 } }, 'redo', { expect: { wear: ['shorts', 'jacket'] } });
+    await go({ hold: { l: 'mug', r: 'stick' } }, { expect: { props: { l: { '>': -1 } } } }).then(() => assert.fail('a wrong expect passed'), (e) => assert.match(e.message, /props\.l is/));
+    const [{ props }] = await go({ hold: { l: 'mug:rim' } }); assert.equal(props.l, 'mug:rim'); assert.match(props.r, /^stick:/); await go('mirror', { expect: { props: { r: 'mug:rim' } } }, { hold: { l: '', r: '' } }, { expect: { props: { l: '', r: '' } } });
+    await go({ wear: ['zombie', 'tshirt'] }, { limbs: { arm_r: 'none', leg_l: 'half' } }, { expect: { limbs: { arm_r: 'none', leg_l: 'half' }, lowest: 0 } }); await no({ hold: { r: 'mug' } }, /hand is gone/); await no({ drag: { handle: 'elbow_r', by: [1, 0, 0] } }, /no elbow_r/);
+    await go({ wear: ['mascot'] }, { eyes: { gaze_l: 'up' } }, { expect: { eyes: { gaze_l: 'up' } } }, 'eyes', 'boop', { wear: [] }, { shape: { legs: 110, head: 120 } }, { expect: { shape: { legs: 110, head: 120 } } }, { shape: null }, { expect: { shape: {}, wear: [] } });
+    for (const [c, why] of [[{ add: 'tshrt' }, /Did you mean tshirt/], [{ add: 'leg_l-half' }, /"limbs"/], [{ remove: 'boots' }, /not worn/], [{ wear: 'tshirt' }, /list/], [{ wear: ['tshirt', 'nothing-like-it'] }, /No garment/], [{ hold: { l: 'mug:sideways' } }, /grip of the mug/], [{ hold: { x: 'mug' } }, /field of hold/],
+      [{ shape: { legs: 300 } }, /from 80 to 120/], [{ shape: { legs: '110' } }, /number/], [{ limbs: { arm_l: 'none' } }, /Put one on first/], ['eyes', /Put one on first/], ['boop', /Nothing to boop/], [{ body: 'Robot' }, /No body/], [{ name: '' }, /A name/], [{ figure: { wear: ['tshirt'], pose: 'nope' } }, /No pose/],
+      ['fly', /No command/], [{ pose: 'walk', wear: [] }, /A command is/], [null, /A command is/], [{ undo: 3 }, /takes nothing/]]) await no(c, why);
+  },
+  async 'poses, view and export'(app) {
+    const go = good(app), no = refused(app);
+    await go({ pose: 'walk' }, { expect: { pose: 'walk', varied: false } }, { seed: 7 }); const twice = []; for (let i = 0; i < 2; i++) twice.push(bare((await go({ pose: 'walk' }, { seed: 7 }, 'vary', { expect: { pose: 'walk', varied: true } }, 'figure')).at(-1)));
+    assert.deepEqual(twice[0].pose, twice[1].pose, 'the same seed gave another version');
+    const shuffled = []; for (let i = 0; i < 2; i++) shuffled.push(bare((await go({ wear: [] }, { hold: { l: '', r: '' } }, 'stand', 'state', { seed: 3 }, 'shuffle')).at(-1))); assert.deepEqual(shuffled[0], shuffled[1], 'the same seed gave another shuffle'); await go({ seed: null }, { wear: [] }, { hold: { l: '', r: '' } }, 'stand');
+    const [, drag] = await go('stand', { drag: { handle: 'hand_l', by: [8, 15, 6] } }); drag.to.forEach((v, i) => assert.ok(Math.abs(v - drag.from[i] - [8, 15, 6][i]) < 5, `the hand went to ${drag.to} from ${drag.from}`));
+    const [{ turned }, far] = await go({ turn: { part: 'head', by: 20 } }, { turn: { part: 'head', by: 300, axis: [0, 1, 0] } }); assert.equal(turned, 20); assert.ok(far.turned > 0 && far.turned < 120, `the head turned ${far.turned}`);
+    // the same with the real mouse: the dot of a hand, dragged on the page
+    const [, , { hand_r: at }] = await go('stand', { view: 'front' }, 'where'), [{ at: end }, , { hand_r: now }] = await go({ mouse: ['hand_r', [at.page[0] - 60, at.page[1] - 80]] }, { expect: { pose: 'custom' } }, 'where'); assert.ok(Math.hypot(now.page[0] - end[0], now.page[1] - end[1]) < 40, `the dot is at ${now.page}, the mouse at ${end}`);
+    await go({ key: 'ctrl+z' }, { expect: { pose: 'stand' } }, { select: 'upperarm_l' }, { expect: { selected: 'upperarm_l' } }, { key: 'Escape' }, { expect: { selected: null } }, { view: { yaw: 90, pitch: 10, dist: 300 } }, { expect: { view: { yaw: 90, pitch: 10, dist: 300 } } });
+    await go({ look: 'comic' }, { tab: 'poses' }, { hand: 'l' }, { screen: 'export' }, { expect: { screen: 'export', look: 'unpainted' } }); await no({ pose: 'walk' }, /Export screen is open/); await go({ screen: 'main' }, { expect: { screen: 'main', look: 'comic', tab: 'poses', hand: 'l' } });
+    const [stl, shot, picture] = await go({ export: { file: 'a.stl' } }, { screenshot: 'a.png' }, { picture: { file: 'b.png', yaw: 90, width: 200, height: 300 } }, 'state'); assert.ok(stl.solid && stl.pieces === 1); assert.ok(Math.abs(stl.mm.high - 32) < 0.3, `standing it is ${stl.mm.high} mm`);
+    const b = readFileSync(stl.file); assert.equal(b.length, 84 + 50 * b.readUInt32LE(80)); assert.equal(b.readUInt32LE(80), stl.triangles); for (const f of [shot, picture]) assert.equal(readFileSync(f.file).toString('latin1', 1, 4), 'PNG'); assert.equal(readFileSync(picture.file).readUInt32BE(16), 200);
+    await go({ click: 'My figures' }, { click: 'Vary' }, { viewport: [390, 844] }, { screenshot: 'phone.png' }, 'help', 'catalogue'); assert.equal(readFileSync(`${out}/phone.png`).readUInt32BE(16), 390);
+    for (const [c, why] of [[{ pose: 'wlk' }, /Did you mean walk/], [{ pose: { root: [0, 0, 0] } }, /every bone/], [{ drag: { handle: 'hand_l' } }, /"by" or "to"/], [{ drag: { handle: 'tail', by: [0, 0, 0] } }, /No handle/], [{ drag: { handle: 'hand_l', by: [0, 1] } }, /\[x, y, z\]/], [{ turn: { part: 'nose', by: 3 } }, /No part/], [{ turn: { part: 'head', by: 9, axis: [0, 0, 0] } }, /somewhere/],
+      [{ click: 'No such thing' }, /No button/], [{ click: 'Mug' }, /"tab": "props"/], [{ mouse: ['tail'] }, /No dot/], [{ mouse: [] }, /points/], [{ key: 'F99' }, /No key/], [{ viewport: [1] }, /viewport/], [{ view: { yaw: 'left' } }, /number/], [{ look: 'oily' }, /No look/], [{ tab: 'x' }, /No tab/], [{ expect: { nose: 1 } }, /there is no nose/]]) await no(c, why);
+  },
+  async 'saving and other bodies'(app) {
+    const go = good(app), no = refused(app);
+    await go({ name: 'First' }, { add: 'tshirt' }, { pose: 'walk' }, { expect: { unsaved: true, open: null } }); await no('new', /not saved/);
+    const [, , mine] = await go('save', { expect: { open: 'First', unsaved: false, figures: ['First'] } }, 'figure'); await go({ add: 'shorts' }); await no({ open: 'First' }, /not saved/); await go({ open: { figure: 'First', discard: true } }, { expect: { wear: ['tshirt'], undo: 0 } });
+    await go('copy', { expect: { figures: ['First', 'First 2'], open: 'First 2' } }, 'delete', { expect: { figures: ['First'] } }, 'undelete', { expect: { figures: ['First', 'First 2'] } }, 'new', { expect: { wear: [], pose: 'stand', name: 'Figure' } }); await no({ open: 'Frist' }, /No saved figure/); await no('delete', /No saved figure is open/); await no('undo', /not possible/);
+    // stored: still there after loading the page again; another body and back, by opening a figure of it
+    await go({ add: 'skirt' }, 'reload', { expect: { wear: ['skirt'], figures: ['First', 'First 2'], undo: 0 } }, { body: 'Female' }, { expect: { body: 'Female', wear: ['skirt'] } }, { save: 'Woman' }, { open: 'First' }, { expect: { body: 'Male', pose: 'walk', name: 'First', wear: ['tshirt'] } });
+    // a figure as JSON is the same figure elsewhere, also when that is another body: the page starts again in between
+    await go('reset', { expect: { figures: [], wear: [], name: 'Figure' } }, { body: 'Heavy' }, { figure: bare(mine) }, { expect: { body: 'Male', name: 'First', wear: ['tshirt'], pose: 'walk' } }); assert.deepEqual(bare((await go('figure'))[0]), bare(mine)); await go('undo', { expect: { wear: [] } });
+    await go({ figure: { wear: ['tshirt', 'trousers'], props: { l: 'mug' }, shape: { build: 110 }, pose: 'sit' } }, { expect: { undo: 0 + 1, wear: ['tshirt', 'trousers'], shape: { build: 110 }, pose: 'sit' } });
+    await no({ figure: { pose: 'walk', shape: { build: 500 } } }, /from 80 to 130/); await no({ figure: { hat: 1 } }, /field of figure/);
+  },
+};
+await Promise.all(Object.entries(PARTS).map(async ([what, test]) => {
+  const t = performance.now(); let app; try { app = await open({ out }); await test(app); assert.deepEqual(app.errors, []); console.log(`${what}: fine (${((performance.now() - t) / 1000).toFixed(0)} s)`); } catch (e) { bad++; console.log(`  PROBLEM ${what}:`, e.stack); } finally { await app?.close(); }
+}));
+const missed = [...Object.keys(HELP), ...Object.keys(OUTSIDE)].filter((c) => !used.has(c)); if (missed.length) { bad++; console.log('  PROBLEM never tried:', missed.join(', ')); }
+console.log(bad ? `${bad} PROBLEMS` : `all ${used.size} commands work`); process.exitCode = bad ? 1 : 0;

@@ -12,6 +12,7 @@ import { MASCOT, MASCOT_MODE } from './gear-mascot.js';
 import { MASCOTS, MASCOT_MODES } from './gear-mascots.js';
 import { MONSTERS, MONSTER_MODES } from './gear-monsters.js';
 import { PEOPLE, PEOPLE_MODES } from './gear-people.js';
+import { WAIFU, WAIFU_MODES } from './gear-waifu.js';
 
-export const MODES = { mascot: MASCOT_MODE, ...MASCOT_MODES, clown: CLOWN_MODE, ...MONSTER_MODES, ...PEOPLE_MODES };
-export const MODE_SOLIDS = { ...CLOWN, ...MASCOT, ...MASCOTS, ...MONSTERS, ...PEOPLE };
+export const MODES = { mascot: MASCOT_MODE, ...MASCOT_MODES, clown: CLOWN_MODE, ...MONSTER_MODES, ...PEOPLE_MODES, ...WAIFU_MODES };
+export const MODE_SOLIDS = { ...CLOWN, ...MASCOT, ...MASCOTS, ...MONSTERS, ...PEOPLE, ...WAIFU };

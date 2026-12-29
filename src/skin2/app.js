@@ -7,6 +7,7 @@ import { buildStl, EYE_H } from '../solid.js';
 import { solidify } from '../skin/mesh.js';
 import { Body, GLOW, LBS, LOOK, LOOK_KEY, LOOKS } from './body.js';
 import { GARMENTS, SLOTS, tidy } from './costumes.js';
+import { control } from './control.js';
 import { BONES_OF, grab, handleAt, HANDLES, noHandle, turnPart } from './drag.js';
 import { EYE_WEAR, randomEyes } from './eyes.js';
 import { handColour, PROP_COLOURS } from './colours.js';
@@ -708,7 +709,7 @@ for (const id of ['sizes', 'mounts']) $(id).closest('fieldset').hidden = true;  
 function openPrint() {
   cancelDrag(); closePops(); select(null); if (!printing) lookBefore = painter.id; printing = true; bench.visible = false; useLook('unpainted');     // neither the stand nor the colours are in the file
   for (const id of ['make', 'actions', 'tools']) $(id).hidden = true;
-  $('print').hidden = false; document.body.classList.add('printing'); $('file').value = slug(name); $('true').hidden = true; build();
+  $('print').hidden = false; document.body.classList.add('printing'); $('file').value = slug(name); $('true').hidden = true; return build();
 }
 function closePrint() {
   printing = false; bench.visible = true; useLook(lookBefore);
@@ -737,7 +738,7 @@ function save() {
 $('export').onclick = openPrint; $('back').onclick = closePrint; $('save').onclick = save;
 
 // --- every frame -------------------------------------------------------------------------------------------------------
-let last = performance.now(), drawn = '', animated = 0;
+let last = performance.now(), drawn = '', animated = 0, still = false;      // still: the last frame had nothing left to draw
 /** Nothing is drawn while nothing changes: not the figure, the view, the handles or what is lit up. */
 function tick(now) {
   requestAnimationFrame(tick); if (window.skinMuster?.frozen) return;
@@ -752,7 +753,7 @@ function tick(now) {
   for (const h in dots) { const d = dots[h], by = wanted(h) - d.show; if (!by) continue; going = true; d.show = Math.abs(by) < 2e-3 ? wanted(h) : d.show + by * k; }
   if (ring.angle && selected && upright(selected) && drag?.mode !== 'turn') { going = true; ring.angle = Math.abs(ring.angle) < 2e-3 ? 0 : ring.angle * (1 - k); }      // back to the front, where it can be dragged both ways
   if (painter.moves && !calm.matches && now - animated > 30) going = true;      // a look that moves by itself, at 30 pictures a second
-  if (!going) return; animated = now;
+  still = !going; if (still) return; animated = now;
   const c = Math.cos(view.pitch);
   camera.position.set(Math.sin(view.yaw) * c * view.dist, view.y + Math.sin(view.pitch) * view.dist, Math.cos(view.yaw) * c * view.dist);
   camera.lookAt(0, view.y, 0); camera.updateMatrixWorld();
@@ -793,3 +794,12 @@ window.skinMuster = {
   get pose() { return pose; }, wear, hold, get holding() { return holding; }, props, setPose: (p) => commit(copyPose(p)), show, makeStl, bodySolids, grab, handleAt, land: grounded, mirror,
   toScreen: (p) => toScreen(p), past, future,
 };
+// Everything a user can do here, as JSON: see control.js, and AGENTS.md for how to use it.
+window.muster = control({
+  $, body, poser, view, goal, past, future, BLANK, tabs: Object.keys(TABS), valid, isPose, sameOn, plainOf: (p) => plainOf.get(p), change, commit, show, store, select, land: grounded, posed, ringAxis, toScreen, tall, snap,
+  reproportion, setShape, wear, dressUp, hold, gripFor, armless, honk, useHand, openTab, changeBody, unsaved, current, saveFigure, openFigure, deleteFigure, undelete, openPrint, closePrint, build,
+  setUnder: (ids) => write(UNDER_KEY, under = ids), wearButton: (id) => wearButtons.find((b) => b.garment === id), lookButton: (id) => lookButtons.find((b) => b.look === id),
+  toViewer: () => camera.getWorldDirection(V()).negate(), refresh: () => { still = false; redraw = true; }, settleProps: () => { if (body.stale || propsStale) drawProps(); },
+  get pose() { return pose; }, get name() { return name; }, get lib() { return lib; }, get holding() { return holding; }, get under() { return under; }, get hand() { return hand; }, get tab() { return tab; }, get figs() { return figs; }, get gone() { return gone; },
+  get selected() { return selected; }, get printing() { return printing; }, get built() { return built; }, get look() { return painter.id; }, get busy() { return !!drag || !!shaping; }, get still() { return still; },
+});
