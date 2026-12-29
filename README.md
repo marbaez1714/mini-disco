@@ -6,7 +6,9 @@ The file holds only the figure, with the male 32 mm tall when standing: no base 
 **To use it:** open `dist/mini-muster.html` in a browser. It is one file and needs no internet.
 
 The panel has five tabs: Body, Clothes, Costumes, Props and Poses, all with pictures to pick from. Click what is on again, or Remove, to take it off. Save and My figures, under the
-name, keep as many figures as you like, each with its name, body, proportions, pose, clothes, props and a small picture. The ? button says how posing works. Figures are kept in the browser's own storage (`mini-muster-figures`), so another browser or device does not have them.
+name, keep as many figures as you like, each with its name, body, proportions, pose, clothes, props and a small picture. The ? button says how posing works. Figures are kept in the browser's own storage (`mini-muster-figures`), so another browser or device does not have them,
+and clearing the browser's data deletes them. Under My figures, Save to file puts them all in one JSON file and Open file adds the figures of such a file to those already there: it never changes or removes any, and what is
+there already is not added twice. If the text in the browser is ever damaged it is moved to `mini-muster-figures-damaged` and the app says so; nothing is written over it.
 
 Shuffle makes a random figure on the same body: a varied pose (see Vary below), clothes and props. How often each kind of clothing turns up is in `ODDS` in `app.js`. If a saved figure
 is open, it stays as it was saved and the shuffled one starts as a new figure. Undo and Redo cover poses, proportions, clothes, props and Shuffle.

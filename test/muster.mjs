@@ -2,8 +2,8 @@
 // The JSON control of the app (muster.mjs, src/skin2/control.js) against the real app in a browser: every command there is does what it says, what is wrong is refused
 // with a reason and changes nothing, and the page reports no errors. Five browsers side by side.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { HELP } from '../src/skin2/control.js';
 import { open, OUTSIDE } from '../muster.mjs';
 
@@ -17,6 +17,9 @@ const refused = (app) => async (command, why) => {
   assert.equal(r.ok, false, `${JSON.stringify(command)} was not refused`); assert.equal(r.steps.length, 1, 'it went on after a mistake'); assert.match(r.steps[0].error, why); assert.deepEqual(after, before, `${JSON.stringify(command)} changed the figure`);
 };
 const bare = ({ do: _, ok, changed, ...rest }) => rest;
+const FIGURES = 'mini-muster-figures', put = (app, k, text) => app.evaluate(`localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(text)})`), at = (app, k) => app.evaluate(`localStorage.getItem(${JSON.stringify(k)})`);
+/** Leave no room for even one letter more in the browser's storage. */
+const fill = (app) => app.evaluate(`{ let s = ''; for (let n = 1 << 22; n >= 1; n /= 2) try { localStorage.setItem('filler', s + 'x'.repeat(n)); s += 'x'.repeat(n); } catch { /* half of it, then */ } }`);
 
 const PARTS = {
   async 'figure and clothes'(app) {
@@ -98,6 +101,50 @@ const PARTS = {
     await go('reset', { expect: { figures: [], wear: [], name: 'Figure' } }, { body: 'Heavy' }, { figure: bare(mine) }, { expect: { body: 'Male', name: 'First', wear: ['tshirt'], pose: 'walk' } }); assert.deepEqual(bare((await go('figure'))[0]), bare(mine)); await go('undo', { expect: { wear: [] } });
     await go({ figure: { wear: ['tshirt', 'trousers'], props: { l: 'mug' }, shape: { build: 110 }, pose: 'sit' } }, { expect: { undo: 0 + 1, wear: ['tshirt', 'trousers'], shape: { build: 110 }, pose: 'sit' } });
     await no({ figure: { pose: 'walk', shape: { build: 500 } } }, /from 80 to 130/); await no({ figure: { hat: 1 } }, /field of figure/);
+  },
+  async 'figures as files'(app) {
+    const go = good(app), no = refused(app), names = async () => (await go('state'))[0].figures, all = async (...list) => { const out = []; for (const n of list) out.push(bare((await go({ open: { figure: n, discard: true } }, 'figure')).at(-1))); return out; };
+    // three bodies, one figure with a costume, props and proportions of its own, one with clothes under a suit: from the file each is the same as before
+    await no('savefile', /No figures/); await go({ wear: ['tshirt', 'trousers'] }, { pose: 'sit' }, { save: 'Plain' }, { body: 'Female' }, { figure: { wear: ['clown', 'skirt'], props: { l: 'mug:rim', r: 'sword' }, shape: { legs: 110 }, pose: 'walk' } }, { seed: 5 }, 'vary', { save: 'Clown' }, { body: 'Heavy' }, { figure: { wear: ['tshirt', 'shorts'], pose: 'stand' } }, { add: 'hazmat' }, { drag: { handle: 'hand_l', by: [8, 15, 6] } }, { save: 'Suit' });
+    const three = ['Plain', 'Clown', 'Suit'], before = await all(...three), [{ file, figures }] = await go({ savefile: { file: 'three.json' } }), text = readFileSync(file, 'utf8'), data = JSON.parse(text), [first] = data.figures; assert.equal(figures, 3); assert.deepEqual(before[2].under, ['tshirt', 'shorts']);
+    await go('reset', { expect: { figures: [] } }); const open = async (what) => bare((await go({ openfile: what }))[0]); assert.deepEqual(await open(text), { added: 3, already: 0, unreadable: 0 }); assert.deepEqual(await names(), three); assert.deepEqual(await all(...three), before);
+    // the same file again, also when a figure had to take another name: nothing twice. A copy is a figure of its own
+    assert.deepEqual(await open(text), { added: 0, already: 3, unreadable: 0 }); const other = { ...data, figures: [{ ...first, name: 'Clown' }, first, { ...first, name: 'Plain 2' }] }; for (const n of [{ added: 2, already: 1, unreadable: 0 }, { added: 0, already: 3, unreadable: 0 }]) assert.deepEqual(await open(other), n); assert.deepEqual(await names(), [...three, 'Clown 2', 'Plain 2']);
+    // what is not a figure is counted and left out, and nothing in a file gets into the page as HTML
+    const pose = (more) => ({ ...first, pose: { ...first.pose, ...more } }), odd = [null, 7, [], {}, { ...first, look: 'Robot' }, { ...first, look: { toString: 1 } }, { ...first, wear: [{ toString: 1 }] }, { ...first, name: { a: 1 } }, pose({ root: ['1', 2, 3] }), pose({ q: { pelvis: 'abcd' } }), pose({ root: [1e300, 0, 0] }), pose({ hands: { l: {} } })];
+    const hostile = { ...first, id: '"><script>bad = 1</script>', name: '<img src=x onerror="window.bad=1">', wear: ['tshirt', 'no-such-thing', '<b>'], props: { l: 'mug:nowhere', r: '<i>' }, shape: { legs: 1e9, tail: 3 }, pic: 'https://example.com/a.png', more: '<b>' };
+    assert.deepEqual(await open({ ...data, figures: [...odd, hostile] }), { added: 1, already: 0, unreadable: odd.length }); assert.match((await go('state'))[0].said, /1 figure added\. 12 figures couldn't be read/);
+    const name = hostile.name.slice(0, 28); await go({ open: { figure: name, discard: true } }, { expect: { name, wear: ['tshirt'], props: { l: 'mug:handle', r: '' }, shape: { legs: 120 } } }, 'reload', { expect: { name, wear: ['tshirt'] } }, { click: 'My figures' });
+    assert.deepEqual(await app.evaluate(`[typeof bad, document.querySelectorAll('#stage img:not([src^="data:image/"]):not([src=""]), #stage script, #stage [onerror]').length, JSON.parse(localStorage.getItem('${FIGURES}')).filter((f) => f.pic && !f.pic.startsWith('data:image/') || f.more || /script/.test(f.id)).length]`), ['undefined', 0, 0]);
+    const kept = await at(app, FIGURES); for (const x of [text.slice(0, -9), '', 'solid figure', '[]', '{"figures":[]}', { ...data, figures: 3 }, null]) await no({ openfile: x }, /couldn't be opened/); await no('openfile', /needs/); await fill(app); await no({ openfile: { ...data, figures: [{ ...first, name: 'No room' }] } }, /storage is full/); assert.equal(await at(app, FIGURES), kept); await app.evaluate(`localStorage.removeItem('filler')`);
+    // an entry this version cannot read stays in the list and goes along into the file
+    await put(app, FIGURES, JSON.stringify([first, { from: 'later' }])); await go('reload', { expect: { figures: ['Plain'] } }); assert.deepEqual(JSON.parse(readFileSync((await go('savefile'))[0].file, 'utf8')).figures, [first, { from: 'later' }]);
+    // the two buttons themselves
+    const mine = join(out, 'mini-muster-figures.json'), until = async (what) => { for (let i = 0; i < 100 && !(await what()); i++) await new Promise((r) => setTimeout(r, 50)); }; rmSync(mine, { force: true }); await app.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: out }); await go({ click: 'My figures' }, { click: 'Save to file' }); await until(() => existsSync(mine)); await go('reset');
+    const { root } = await app.send('DOM.getDocument'), { nodeId } = await app.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#figFile' }); await app.send('DOM.setFileInputFiles', { nodeId, files: [mine] }); await until(async () => (await names()).length); assert.deepEqual(await names(), ['Plain']);
+  },
+  async 'graphics that go away'(app) {
+    const go = good(app), until = async (what) => { for (let i = 0; i < 100; i++) { if (await what()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; }, seen = async () => (await app.send('Page.captureScreenshot', { format: 'png' })).data.length;      // not `screenshot`: that has it drawn again
+    // taken away and given back: the figure is drawn again by itself. An empty stage makes a much smaller picture
+    await go({ wear: ['tshirt', 'trousers'] }, { save: 'One' }, 'where'); const full = await seen(), shows = (n) => Math.abs(n - full) < full * 0.02;
+    await app.evaluate(`window.graphics = document.getElementById('view').getContext('webgl2').getExtension('WEBGL_lose_context'); graphics.loseContext()`); assert.ok(await until(async () => (await seen()) < full / 2), 'the graphics did not go away'); await app.evaluate('graphics.restoreContext()'); assert.ok(await until(async () => shows(await seen())), 'the figure did not come back'); assert.deepEqual(app.errors, []);
+    // none at all: only the message, no buttons that do nothing, and what is stored stays as it is
+    const all = () => app.evaluate('JSON.stringify(Object.entries(localStorage).sort())'), stored = await all(); await app.send('Page.addScriptToEvaluateOnNewDocument', { source: 'HTMLCanvasElement.prototype.getContext = () => null;' }); await app.send('Page.reload');
+    assert.ok(await until(() => app.evaluate(`document.readyState === 'complete' && !window.muster && !!document.getElementById('nogl')?.checkVisibility()`)), 'no message'); assert.deepEqual(await app.evaluate(`[document.elementFromPoint(1100, 740).closest('#nogl') !== null, [...document.querySelectorAll('button, input')].filter((b) => !b.closest('[inert]')).length]`), [true, 0]);
+    assert.equal(await all(), stored); assert.match(app.errors.splice(0).join(), /Error creating WebGL context/);
+  },
+  async 'damaged and full storage'(app) {
+    const go = good(app), no = refused(app), notes = async (...c) => (await go(...c, 'state')).at(-1).notes;
+    // text that cannot be read is moved to a key of its own before anything is written there, each time to a new one, and the app says so once
+    await go({ save: 'One' }); const text = (await at(app, FIGURES)).slice(0, -30); await put(app, FIGURES, text); const [said, ...more] = await notes('reload'); assert.match(said, /saved figures couldn't be read/); assert.deepEqual(more, []);
+    await go({ save: 'Two' }, 'reload', { expect: { notes: [], figures: ['Two'] } }); assert.equal(await at(app, `${FIGURES}-damaged`), text); await put(app, FIGURES, '{"no":"list"}'); await go('reload', { save: 'Three' }); assert.equal(await at(app, `${FIGURES}-damaged`), text); assert.equal(await at(app, `${FIGURES}-damaged-2`), '{"no":"list"}');
+    for (const [k, bad] of [['mini-muster-skin-2-Male', '{"pose":{"root":[0,'], ['mini-muster-skin-2-Male', '{"pose":{"root":[0,50,0],"q":{"pelvis":"abcd"}}}'], ['mini-muster-skin-wear', '["tshirt'], ['mini-muster-skin-props', '{"l":']]) { await go('reset'); await put(app, k, bad); assert.match((await notes('reload')).join(), /^Part of the figure you were making couldn't be read[^,]*$/); assert.equal(await at(app, `${k}-damaged`), bad); }
+    // no room: one note however much is changed, none once there is room again, and then everything is kept after all
+    await go('reset', { add: 'tshirt' }); await fill(app); assert.match((await notes({ add: 'jacket' })).join(), /^This browser can't keep your changes[^,]*$/); assert.equal((await notes({ add: 'trousers' }, { hold: { r: 'mug' } }, { pose: 'walk' })).length, 1); await no('save', /storage is full/);
+    await app.evaluate(`localStorage.removeItem('filler')`); await go({ name: 'Kept' }, { expect: { notes: [] } }, 'reload', { expect: { name: 'Kept', wear: ['jacket', 'tshirt', 'trousers'], pose: 'walk', props: { r: 'mug:handle' } } });
+    // damaged, and no room to move it: it stays as it is, and nothing is saved over it
+    const long = `[${'y'.repeat(3e6)}`; await put(app, FIGURES, long); await fill(app); assert.match((await notes('reload'))[0], /saved figures couldn't be read/); await no('save', /storage is full/); assert.equal((await at(app, FIGURES)).length, long.length);
+    await app.evaluate(`localStorage.removeItem('filler')`); await go({ save: 'Four' }, { expect: { figures: ['Four'] } }); assert.equal((await at(app, `${FIGURES}-damaged`)).length, long.length);
   },
 };
 await Promise.all(Object.entries(PARTS).map(async ([what, test]) => {

@@ -4,6 +4,7 @@
 //   --help       every command          --dist       the built page in dist/ instead of the sources
 //   --out=dir    where files go (test/tmp/agent)     --size=1280x800   the window     --show   with a window     --timeout=60   seconds a step may take
 // For tests: import { open } from './muster.mjs'; const app = await open(); await app.run([...]); await app.close();
+// `evaluate` runs code in the page and `send` talks to the browser itself (DevTools protocol), for what is not a command: damaged storage, no 3D graphics.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -37,7 +38,7 @@ const KEYS = { Escape: 27, Enter: 13, Tab: 9, Backspace: 8, Delete: 46, ArrowLef
 const WATCH = `const [parent, child, dir] = process.argv.slice(1), alive = (p) => { try { process.kill(+p, 0); return true; } catch { return false; } }; let tries = 0;
 const t = setInterval(() => { if (!tries && alive(parent) && alive(child)) return; if (!tries++) try { process.kill(+child); } catch {} try { require('fs').rmSync(dir, { recursive: true, force: true }); clearInterval(t); } catch { if (tries > 240) clearInterval(t); } }, 250);`;
 
-/** Start the app. Gives { run, close, errors }. */
+/** Start the app. Gives { run, close, errors, url, evaluate, send }. */
 export async function open({ dist = false, out = at('test/tmp/agent'), size = [1280, 800], show = false, timeout = 60 } = {}) {
   let html; const undo = [];
   if (dist) html = readFileSync(at('dist/mini-muster.html')); else {
@@ -128,7 +129,7 @@ export async function open({ dist = false, out = at('test/tmp/agent'), size = [1
       }
       const reported = errors.slice(first); return { ok: ok && !reported.length, steps, ...(reported.length && { errors: reported }) };
     }
-    return { run, close, errors, url };
+    return { run, close, errors, url, evaluate, send };
   } catch (e) { await close(); throw e; }
 }
 
