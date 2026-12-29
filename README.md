@@ -1,7 +1,7 @@
 # Mini Muster
 
-Pose three bare low-poly bodies (male, female, heavyweight), then export them as STLs. The file holds only the figure, with
-the male 32 mm tall when standing: no base or supports, and any other size is set in the slicer.
+Make low-poly people for 3D printing. Pick a body (male, female or heavyweight), dress it in clothes or a costume, put props in its hands, pose it, then export it as an STL.
+The file holds only the figure, with the male 32 mm tall when standing: no base or supports, and any other size is set in the slicer.
 
 **To use it:** open `dist/mini-muster.html` in a browser. It is one file and needs no internet.
 
@@ -20,10 +20,14 @@ same pose, so it does not wander off; dragging a dot, or picking a pose, gives i
 npm install
 npm run build   # rebuilds dist/mini-muster.html
 npm start       # builds, then serves http://localhost:4173
-npm test        # checks every part is a closed solid, then exports 810 posed outfits
+npm test        # a quick check of the whole app, about a minute
 ```
 
-`node muster.mjs script.json` runs the whole app by JSON, for tests and for coding agents: see [AGENTS.md](AGENTS.md). `node test/muster.mjs` checks it.
+`npm test` (`test/quick.mjs`) exports a few outfits, poses and props on each of the three bodies, and some shuffled figures; each must come out as one closed piece. It also tries every command of the app
+in a hidden browser (`test/muster.mjs`). The shuffled figures and the commands need Chrome or Edge; without one they are skipped, and it says so. It is only a sample: after a change to one part, also run
+the test of that part, named in its section below. `npm run test:classic` checks the older clothed figure (`?classic=1`), which `npm test` leaves out, and takes 10 to 20 minutes.
+
+`node muster.mjs script.json` runs the whole app by JSON, for tests and for coding agents: see [AGENTS.md](AGENTS.md).
 
 | File | What it holds |
 |---|---|

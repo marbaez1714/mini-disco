@@ -1,9 +1,10 @@
 {
   "name": "mini-muster",
   "version": "1.0.0",
-  "description": "Pose, dress and export 8 mm miniatures",
+  "description": "Pose, dress and export low-poly people at 32 mm scale as STLs for 3D printing",
   "scripts": {
-    "test": "node test/parts.mjs && node test/print.mjs",
+    "test": "node test/quick.mjs",
+    "test:classic": "node test/parts.mjs && node test/print.mjs",
     "build": "node build.mjs",
     "muster": "node muster.mjs",
     "start": "node build.mjs && node serve.mjs"
