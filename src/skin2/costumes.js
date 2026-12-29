@@ -77,6 +77,9 @@ export const GARMENTS = {
   jacket: { label: 'Open jacket', slot: 'over', parts: {
     collar: { solid: 'collar' },
     body: { neck: true, bottom: -5, sleeve: 1.88, ease: 2.2, hang: 0.85, flare: 1.2, over: 2, open: [[-5, 13.5], [30, 10.5], [44, 8.5], [52, 6]] } } },
+  gilet: { label: 'Gilet', slot: 'over', parts: {
+    collar: { solid: 'collar' },
+    body: { top: 40, bottom: -5, ease: 2.4, hang: 0.85, over: 2, open: [[-5, 12.5], [30, 9.5], [44, 7.5], [52, 6]], vest: { neck: [[0, -0.3], [1, -0.3]], arm: [[0.54, 1.4], [0.62, 1.1], [0.72, 0.98], [0.9, 0.93], [1.2, 0.98]] } } } },
   coat: { label: 'Long coat', slot: 'over', parts: {
     collar: { solid: 'collar' },
     buttons: { solid: 'buttons', at: [[4.6, 17], [4.6, 0]] },
@@ -156,7 +159,7 @@ function layers(b, ids) {
   if (hat) for (const n in L) if (L[n].patch === 'hair' || L[n].strand) { if (hat.hides) delete L[n]; else L[n] = { ...L[n], under: hat.rim, bun: undefined }; }
   // clown mode: its own shoes, a ruff where a collar was, no tiny hat on top of a real one, and only the nose on a helmet
   if (L['clown.nose']) {
-    for (const n of ['shoes', 'boots', 'wellies', 'hoodie.hood', 'jacket.collar', 'coat.collar']) delete L[n];
+    for (const n of ['shoes', 'boots', 'wellies', 'hoodie.hood', 'jacket.collar', 'gilet.collar', 'coat.collar']) delete L[n];
     if (ids.some((id) => GARMENTS[id].slot === 'head')) delete L['clown.hat']; if (hat?.hides) delete L['clown.grin'], delete L['clown.tufts'];
   }
   // the other modes: what they hide, and what still fits a giant head (see modes.js)
@@ -171,7 +174,7 @@ function layers(b, ids) {
       else if (M.ragged && slot !== 'mode' && (L[n].sleeve || L[n].leg) && !L[n].patch && !L[n].from) L[n] = { ...L[n], ragged: M.ragged, ...(L[n].sleeve > 0.4 && { sleeve: L[n].sleeve - 0.12 }), ...(L[n].leg > 0.4 && { leg: Math.min(L[n].leg - 0.2, 1.45) }) };
     }
   }
-  if (L['hoodie.hood']) delete L['jacket.collar'], delete L['coat.collar'];           // the hood lies over the jacket
+  if (L['hoodie.hood']) delete L['jacket.collar'], delete L['gilet.collar'], delete L['coat.collar'];           // the hood lies over the jacket
   if (L['coat.tail'] && Object.keys(L).filter((n) => L[n].patch === 'skirt').length > 1) { delete L['coat.tail']; L['coat.body'] = { ...L['coat.body'], bottom: -4.5 }; }      // over a skirt or dress the coat ends at the hips
   // a skirt is sewn on all round above where the legs part, however short the trunk is
   for (const n in L) if (L[n].patch === 'skirt') {
@@ -311,9 +314,19 @@ function tailor(b, g) {
   const cut = g.vest || g.bib || g.strap ? shaped(b, g, { hips: m.hips, z0: m.z0, arm: m.arm, neck: m.neck, bottom }) : null;
   /** A torn hem (`ragged`) runs up and down. */
   const jag = g.ragged ? (p) => g.ragged * CM * Math.sin(p[0] * 1.2 + p[2] * 0.9) : () => 0;
+  /** Half the width of the front opening, or of a panel, at height y. Without sleeves to hold it the opening stays in front of a narrow waist. */
+  const half = (y) => {
+    const w = along(g.open ?? g.panel, (y - m.hips) / CM) * CM * (g.open ? m.stout : 1); if (!cut) return w;
+    const { hull } = m.trunk[Math.min(m.trunk.length - 1, Math.max(0, Math.round(y - m.trunk[0].y)))]; return Math.min(w, 0.8 * (reach(hull, 0, m.z0, 1, 0) || Infinity));
+  };
+  /** The front opening of a jacket, or a panel sewn on in front. */
+  const front = (p) => {
+    const x = Math.abs(p[0]) - half(p[1]);
+    return g.open ? [p[2] < m.z0 && x < 0 ? 9 : x, 'open'] : [p[2] < m.z0 && x < 0 ? -9 : -x, 'open'];
+  };
   /** Distance inside the garment, in units (negative: bare), and which hem is the nearest. `only`: from one of its two ends. */
   const edge = (p, w, only) => {
-    if (cut) return cut.edge(p, w, only);
+    if (cut) { if (only <= cut.ends || !g.open) return cut.edge(p, w, only); const z = front(p), a = only ? z : cut.edge(p, w); return z[0] < a[0] ? z : a; }      // an opening comes after the hems of its own
     const s = sideOf(p), arm = m.arm(w);
     if (arm > 0.5) {
       if (only === 3) return [9, 'none'];
@@ -321,10 +334,7 @@ function tailor(b, g) {
       const t = armOf[s].along(p), out = armOf[s].end - t + jag(p), start = t - armOf[s].from; return g.from && (only ? only === 1 : start < out) ? [start, 'cuff'] : [out, 'sleeve'];
     }
     if (g.from) return [-9, 'none'];
-    if (only === 3) {
-      const gap = along(g.open ?? g.panel, (p[1] - m.hips) / CM) * CM * (g.open ? m.stout : 1), x = Math.abs(p[0]) - gap;      // the front opening of a jacket, or a panel sewn on in front
-      return g.open ? [p[2] < m.z0 && x < 0 ? 9 : x, 'open'] : [p[2] < m.z0 && x < 0 ? -9 : -x, 'open'];
-    }
+    if (only === 3) return front(p);
     const up = g.neck ? [(0.349 - m.neck(w)) * 20, 'neck'] : [top - p[1], 'top'];
     const down = g.leg ? [p[1] - legEnd[s] + jag(p), 'leg'] : [p[1] - bottom, 'bottom'];
     const [a, z] = [(only ? only === 1 : up[0] < down[0]) ? up : down, !only && (g.open || g.panel) && edge(p, w, 3)];
@@ -356,7 +366,7 @@ function tailor(b, g) {
       q[1] -= (g.drop ?? 0) * CM * under;
     }
     if (hem === 'neck') { const x = p[0], z = p[2] - H.neck_01.z, l = flat(x, z) || 1; q[0] += (x / l) * CM; q[2] += (z / l) * CM; }      // the collar stands off the neck
-    if (hem === 'open') { q[0] = Math.sign(p[0]) * along(g.open ?? g.panel, (p[1] - m.hips) / CM) * CM * (g.open ? m.stout : 1); if (Math.abs(p[1] - bottom) < 0.01) q[1] = bottom; if (!g.neck && Math.abs(p[1] - top) < 0.01) q[1] = top; }
+    if (hem === 'open') { q[0] = Math.sign(p[0]) * half(p[1]); if (Math.abs(p[1] - bottom) < 0.01) q[1] = bottom; if (!g.neck && Math.abs(p[1] - top) < 0.01) q[1] = top; }
     // hems are cut straight: slide the edge onto its plane
     if (hem === 'top') q[1] = top; else if (hem === 'bottom') q[1] = bottom; else if (hem === 'leg') { if (!g.ragged) q[1] = legEnd[s]; }
     else if ((hem === 'sleeve' && !g.ragged) || hem === 'cuff') { const a = armOf[s], by = (hem === 'cuff' ? a.from : a.end) - a.last.along(q); for (let i = 0; i < 3; i++) q[i] += a.last.d.getComponent(i) * by; }
@@ -368,7 +378,7 @@ function tailor(b, g) {
   // Points round a covered knee or elbow, which must keep all their rings to bend round.
   const bends = [['lowerarm_', g.sleeve], ['calf_', g.leg]].flatMap(([n, far]) => (far > 1 ? ['l', 'r'].map((s) => b.skinNames.indexOf(n + s)) : []));
   const bend = (w) => bends.some((i) => w[i] > 0.03 && w[i] < 0.97);
-  return { edge, cloth, follow, bend, ends: cut?.ends ?? (g.open || g.panel ? 3 : 2) };
+  return { edge, cloth, follow, bend, ends: cut ? cut.ends + (g.open ? 1 : 0) : g.open || g.panel ? 3 : 2 };
 }
 
 // --- smoothing ------------------------------------------------------------------------------------------------------------

@@ -14,6 +14,7 @@ const COLOURS = {
   saucepan: ['#a3abb3', '#a3abb3', '#b8683c', '#a3abb3', DARK], cone: ['#ee6b1f', '#f6f2ea', '#f6f2ea', '#ee6b1f'],
   'backpack.pack': ['#4f7d4a', '#3d6239', '#3d6239'], 'backpack.straps': '#3b4046',
   jacket: '#7b5a3c', 'jacket.collar': '#654930',
+  gilet: '#8a3540', 'gilet.collar': '#6f2a33',
   coat: '#b59a6b', 'coat.collar': '#97804f', 'coat.belt': '#6b5636', 'coat.buttons': '#6b5636',
   hoodie: '#7a68a6', 'hoodie.hood': '#66558f', 'hoodie.pocket': '#66558f', tshirt: '#cf6a4c', longsleeve: '#4f86b8',
   vest: '#6f9e8c', dungarees: '#31456b', dress: '#b8506e',
@@ -25,7 +26,7 @@ const COLOURS = {
 };
 // clown mode: greasepaint on the face, and clothes in two halves, each half as loud as it goes
 const PAINT = '#f6f2ea', MOTLEY = { top: ['#f2c230', '#d8398a'], bottom: ['#2fa7a0', '#f07c2a'], over: ['#7b4fc0', '#58b947'] };
-const HALVES = { tshirt: 'top', longsleeve: 'top', hoodie: 'top', vest: 'top', dress: 'top', shorts: 'bottom', trousers: 'bottom', skirt: 'bottom', dungarees: 'bottom', jacket: 'over', coat: 'over' };
+const HALVES = { tshirt: 'top', longsleeve: 'top', hoodie: 'top', vest: 'top', dress: 'top', shorts: 'bottom', trousers: 'bottom', skirt: 'bottom', dungarees: 'bottom', jacket: 'over', gilet: 'over', coat: 'over' };
 const WHITE = '#fbf7ef';                      // the clown's gloves
 const GLOVES = '#4f9bbd';                     // the hands of the hazmat suit
 // Hand props: one colour, or a list by solid in the order the prop makes them.
