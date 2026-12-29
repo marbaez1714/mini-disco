@@ -3,7 +3,7 @@
 // Every point of a solid follows the same bones in the same measure, so it keeps its shape in every pose.
 // Heads: [side, up, forward] from the point between the ears at eye height, in cm on the 180 cm man, fitted to each head.
 // To add one, write a function (body, garment) => [{ pts, idx, w, s }] and name it in GEAR: `w` its bone weights, `s` the skin
-// point it hangs on. Keep parts that stand free 4.5 cm thick or more (0.8 mm at 32 mm).
+// point it hangs on. Keep parts that stand free 4.5 cm thick or more (0.8 mm at 32 mm): test/thin.mjs checks it.
 import { HATS } from './gear-hats.js';
 import { WILD_HATS } from './gear-hats-wild.js';
 import { MASK, skull } from './patches.js';
@@ -74,7 +74,7 @@ function hardhat(b, { rim }) {
   const at = DIRS.map((d) => rim.find((p) => p[0] === d)[1]);
   const top = [[9, 13.6], [12, 13], [16.2, 9.8], [18.8, 4.6], [19.4, 0], [18.8, -4.6], [16.2, -9.6], [12, -12.8], [6.4, -13.6]];
   return onHead(b, [
-    shell(DIRS, at, [13, 12.6, 11.8, 11.4, 11.8, 12.4, 12.8], [5, 4.2, 2.4, 1.8, 1.8, 2, 2.2], 1.9, [[11.6, 0.95], [15.4, 0.7], [17.8, 0.33]]),
+    shell(DIRS, at, [13, 12.6, 11.8, 11.4, 11.8, 12.4, 12.8], [5, 4.2, 2.4, 1.8, 1.8, 2, 2.2], 2.1, [[11.6, 0.95], [15.4, 0.7], [17.8, 0.33]]),
     loft(top.map(([y, z]) => { const l = Math.hypot(y - 6, z), u = (y - 6) / l, v = z / l; return [[-2.6, y - u * 3, z - v * 3], [-1.9, y + u * 0.6, z + v * 0.6], [1.9, y + u * 0.6, z + v * 0.6], [2.6, y - u * 3, z - v * 3]]; }))]);
 }
 function soldier(b, { rim }) {

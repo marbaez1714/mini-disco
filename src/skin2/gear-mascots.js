@@ -54,7 +54,7 @@ function hotdog(b) {
   const dog = stack([[-13, x * 0.42, f * 0.5, k * 0.5], [-10.6, x * 0.8, f * 0.86, k * 0.8], [-4, x, f, k], [6, x * 1.01, f, k], [16, x * 1.02, f, k], [25, x * 1.03, f, k], [34, x * 1.04, f, k], [48, x, f * 0.92, k * 1.05], [(36 + y) / 2, x * 0.98, f * 0.46 + 4, k * 0.5 + 10.5], [y - 12, x * 0.96, 8, 20], [y, x * 0.96, 7.4, 21], [y + 13, x * 0.94, 8, 20], [y + 21, x * 0.76, 6.4, 15], [top, x * 0.36, 1, 7]]);
   // the bun: half of it on either side, open in front. It stays on the shoulders when the head turns; enough rings to twist without creases
   const bun = loft([[-9, 0.55], [-5, 0.88], [6, 1], [14, 1.02], [22, 1.03], [30, 1.04], [37, 1.03], [44, 1.02], [52, 1], [y + 4, 0.92], [y + 9, 0.55]].map(([h, r]) => Array.from({ length: 10 }, (_, i) => { const a = ((i + 0.5) / 10) * 2 * Math.PI, back = h > 50 ? -7 : -3; return [x + 1.5 + Math.cos(a) * 8.6 * r, h, back + Math.sin(a) * (k + 1.5) * r]; })));
-  const must = rope(Array.from({ length: 9 }, (_, i) => { const h = lerp(-4, 46, i / 8); return [i === 0 || i === 8 ? 0 : i % 2 ? 6.4 : -6.4, h, f * (h > 40 ? 0.93 : 1) - 0.4]; }), 2.3, 6);
+  const must = rope(Array.from({ length: 9 }, (_, i) => { const h = lerp(-4, 46, i / 8); return [i === 0 || i === 8 ? 0 : i % 2 ? 6.4 : -6.4, h, f * (h > 40 ? 0.93 : 1) - 0.4]; }), 2.4, 6);
   const suit = [dog, ...both(bun), must].flatMap((shape, i) => T.bend(shape, { lump: FOAM + i, free: true }, { chest: 46, head: i === 1 || i === 2 ? null : y - 12 }));
   return [...suit, ...hole(b).map((x) => ({ ...x, lump: FOAM + 4 }))];
 }
@@ -70,7 +70,7 @@ function rex(b) {
 const REX = ({ gaze }) => [
   snout([[-12, 0, 6, 6], [-9, 1, 11, 10.4], [0, 2, 12.6, 12], [9, 1.6, 11, 9.4], [18, 0.4, 9.4, 6.6], [27, 0.4, 8.6, 6], [31, 0, 5.6, 4]], 12),      // skull and upper jaw
   snout([[-2, -9.4, 9.4, 4.4], [10, -10.6, 8.2, 3.6], [22, -10.4, 6.4, 3], [26, -9.8, 3.6, 1.8]]), snout([[0, -6.4, 9.4, 4.6], [12, -6.4, 8, 4], [23, -6, 6, 3]]),      // lower jaw, and the mouth
-  ...[-1, 1].flatMap((s) => [10, 16.4, 22.8].map((z) => spike([s * 7.4, -3.4, z], [s * 7.2, -8.8, z + 0.4], 2.1, 4))), ...[-1, 1].map((s) => spike([s * 3, -3.8, 28.6], [s * 3, -8.4, 28.8], 2, 4)),
+  ...[-1, 1].flatMap((s) => [10, 16.4, 22.8].map((z) => spike([s * 7.4, -3.4, z], [s * 7.2, -8.8, z + 0.4], 2.4, 6))), ...[-1, 1].map((s) => spike([s * 3, -3.8, 28.6], [s * 3, -8.4, 28.8], 2, 4)),
   ...eyes({ at: [9.6, 9, 6.4], size: [3, 3.6, 3.6], pupil: [1.6, 1.8, 1.8], out: [0.7, 0.1, 0.7], looks: [[11.4, 9.6, 8.4], [-11.6, 8.4, 8.2]] }, gaze), ...both(egg([3, 5.4, 28.6], [1.1, 0.8, 1.2], 6)),
 ];
 /** Its head stands on top of the neck that the wearer looks out of. */

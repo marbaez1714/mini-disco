@@ -15,7 +15,7 @@ const bonnet = (b) => onHead(b, [
   rope(Array.from({ length: 23 }, (_, i) => { const a = (-68 + i * (316 / 22)) * RAD, k = i % 2 ? 1.02 : 1.12; return [Math.cos(a) * 11.4 * k, 1.6 + Math.sin(a) * 14.6 * k, 5.6 + (i % 2) * 0.8]; }), 1.9, 6),
 ]);
 const ribbon = (b) => onHead(b, [...twice((s) => leaned(egg([s * 4.6, -14.4, 8.4], [4.4, 2.7, 2], 8), s * 14, [0, -14.4, 0])), egg([0, -14.4, 9], [2, 2, 2.2], 8)]).map((x, i) => ({ ...x, lump: FOAM + 6 + i, least: 1 }));
-const dummy = (b) => onHead(b, [snout([[9.6, -6.8, 4.6, 3.2], [13.6, -6.8, 4.6, 3.2], [14.4, -6.8, 3.6, 2.3]]), egg([0, -6.8, 15], [2, 2, 1.8], 8), rope(Array.from({ length: 11 }, (_, i) => { const a = i * 36 * RAD; return [Math.sin(a) * 3, -9.4 - Math.cos(a) * -2.8, 16.6]; }), 0.95, 5)]);
+const dummy = (b) => onHead(b, [snout([[9.6, -6.8, 4.6, 3.2], [13.6, -6.8, 4.6, 3.2], [14.4, -6.8, 3.6, 2.3]]), egg([0, -6.8, 15], [2, 2, 1.8], 8), rope(Array.from({ length: 11 }, (_, i) => { const a = i * 36 * RAD; return [Math.sin(a) * 3, -9.4 - Math.cos(a) * -2.8, 16.6]; }), 1.2, 7)]);
 const nappy = (b) => {
   const T = trunk(b), h = T.bulk(-6, 8), x = h.half + 1.6, f = h.front + 3.4, k = h.back + 4.6;
   return T.put([stack([[-13, x * 0.42, f * 0.5, k * 0.5], [-10, x * 0.76, f * 0.86, k * 0.88], [-3, x * 1.02, f, k], [4, x, f * 0.98, k * 0.96], [8, x * 0.96, f * 0.9, k * 0.84]], 16), ...twice((s) => crate([s * x * 0.56, 4.4, f * 0.84], [2.6, 2, 2], 0.8))], 'pelvis', { lump: FOAM + 10, least: 3 });
