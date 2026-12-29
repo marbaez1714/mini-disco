@@ -133,6 +133,9 @@ export async function open({ dist = false, out = at('test/tmp/agent'), size = [1
   } catch (e) { await close(); throw e; }
 }
 
+/** End this program once all it said is out. It would end by itself, but on a busy computer a browser that was told to stop can hold it for minutes. */
+export const end = () => process.stdout.write('', () => process.exit());
+
 /** The answer as JSON, with one step a line. */
 export const print = ({ steps, ...r }) => `{"ok":${r.ok},"steps":[\n${steps.map((s) => `  ${JSON.stringify(s)}`).join(',\n')}\n]${r.errors ? `,"errors":${JSON.stringify(r.errors, null, 2)}` : ''}}`;
 
@@ -145,4 +148,4 @@ async function cli() {
   const app = await open({ dist: !!flags.dist, show: !!flags.show, size, timeout, ...(typeof flags.out === 'string' && { out: resolve(flags.out) }) });
   try { const r = await app.run(commands); console.log(print(r)); if (!r.ok) process.exitCode = 1; } finally { await app.close(); }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) cli().catch((e) => { console.log(JSON.stringify({ ok: false, error: e.message }, null, 2)); process.exitCode = 1; });
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) cli().catch((e) => { console.log(JSON.stringify({ ok: false, error: e.message }, null, 2)); process.exitCode = 1; }).finally(end);

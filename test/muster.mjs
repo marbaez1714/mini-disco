@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { HELP } from '../src/skin2/control.js';
-import { open, OUTSIDE } from '../muster.mjs';
+import { end, open, OUTSIDE } from '../muster.mjs';
 
 const used = new Set(), out = resolve('test/tmp/muster'); let bad = 0;
 const name = (c) => (typeof c === 'string' ? c : Object.keys(c)[0]);
@@ -151,4 +151,4 @@ await Promise.all(Object.entries(PARTS).map(async ([what, test]) => {
   const t = performance.now(); let app; try { app = await open({ out }); await test(app); assert.deepEqual(app.errors, []); console.log(`${what}: fine (${((performance.now() - t) / 1000).toFixed(0)} s)`); } catch (e) { bad++; console.log(`  PROBLEM ${what}:`, e.stack); } finally { await app?.close(); }
 }));
 const missed = [...Object.keys(HELP), ...Object.keys(OUTSIDE)].filter((c) => !used.has(c)); if (missed.length) { bad++; console.log('  PROBLEM never tried:', missed.join(', ')); }
-console.log(bad ? `${bad} PROBLEMS` : `all ${used.size} commands work`); process.exitCode = bad ? 1 : 0;
+console.log(bad ? `${bad} PROBLEMS` : `all ${used.size} commands work`); process.exitCode = bad ? 1 : 0; end();
