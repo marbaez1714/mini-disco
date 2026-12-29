@@ -307,7 +307,7 @@ function change(act, before = pose, more = {}) {
 }
 function commit(p, before = pose) { change(() => show(p), before); }
 function step(from, to, word) {
-  if (!from.length || drag || shaping) return; const s = from.pop(), was = now();
+  if (!from.length || drag || shaping || printing) return; const s = from.pop(), was = now();
   // Shuffle leaves a saved figure and starts one of its own, so its step also remembers which figure was open
   to.push({ ...was, fig: s.fig && { name, id: openId } }); if (s.fig) { name = s.fig.name; $('name').value = name; setOpen(s.fig.id); }
   under = s.under; write(UNDER_KEY, under); setShape(s.shape); if (s.wear.join() !== was.wear.join()) wear(s.wear); hold(s.props); show(s.pose); follow(); buttons(); say(word);
@@ -450,13 +450,16 @@ function fillPoses() { clearTimeout(filling); const next = lib.list.find((p) => 
 // --- proportions: one slider each, in percent of the body's own. While one moves the figure is only stretched along (body.reshape's
 // `quick`); let go, and clothes, grips and a pose from the library are fitted to the new body.
 let shaping = null;
+/** The slider is let go. */
+function shaped() { if (!shaping) return; const from = shaping, { id } = from; shaping = null; reproportion(body.shape, `${SHAPE[id].label} ${shapeRows[id].r.value}%`, from); }
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, shaped);      // a slider that ends where it began, or whose touch is cancelled, reports no change
 const shapeRows = Object.fromEntries(Object.entries(SHAPE).map(([id, { label, range: [min, max] }]) => {
   const r = el('input', { type: 'range', min, max, step: 1, ariaLabel: label }), out = el('output');
   r.oninput = () => {
-    if (drag) return; shaping ??= { pose, shape: body.shape };
+    if (drag) return; shaping ??= { id, pose, shape: body.shape };
     body.reshape({ ...body.shape, [id]: +r.value }, true); poser.measure(); pose = grounded(shaping.pose); proxyPose = null; slid(id, r.value);
   };
-  r.onchange = () => { if (!shaping) return; const from = shaping; shaping = null; reproportion(body.shape, `${label} ${r.value}%`, from); };
+  r.onchange = shaped;
   return [id, { r, out, row: el('label', { className: 'slide' }, el('span', { textContent: label }), r, out) }];
 }));
 /** Show this percentage on a slider: the bar runs from the body's own size, 100%, to where it is now. */
@@ -656,7 +659,8 @@ function deleteFigure() {
   if (!keep((l) => l.filter((x) => x?.id !== f.id))) return;
   setOpen(null); gone = { f, at }; drawFigures(); figNote.querySelector('button').focus(); say(`${f.name} deleted`);
 }
-function undelete() { const { f, at } = gone; if (!keep((l) => l.toSpliced(at, 0, f))) return; gone = null; setOpen(f.id); drawFigures(); figCopy.focus(); say(`${f.name} is back`); }
+const undoDelete = () => { const b = el('button', { className: 'poseBtn', textContent: 'Undo' }); b.onclick = undelete; return b; };
+function undelete() { const { f, at } = gone; if (!keep((l) => l.toSpliced(at, 0, f))) { const b = undoDelete(); figNote.append(' ', b); b.focus(); return; } gone = null; setOpen(f.id); drawFigures(); figCopy.focus(); say(`${f.name} is back`); }
 /** Open f, but ask first if the figure on the stand would be lost. */
 function goTo(f, from) {
   if (f.id && f.id === current()?.id && !unsaved()) return;
@@ -711,7 +715,7 @@ figSave.append(figWord); figButton.append(el('span', { textContent: 'My figures'
 figOut.onclick = saveFile; figIn.onclick = () => figPick.click(); figPick.onchange = () => { const [file] = figPick.files; figPick.value = ''; if (file) openFile(file); };
 figSave.onclick = () => saveFigure(); figCopy.onclick = () => saveFigure(true); figDelete.onclick = deleteFigure;
 function drawFigures() {
-  figAsk.hidden = figSaid.hidden = true; figOut.disabled = !figs.length; figNote.hidden = !gone; figNote.replaceChildren(); if (gone) { const b = el('button', { className: 'poseBtn', textContent: 'Undo' }); b.onclick = undelete; figNote.append(`${gone.f.name} deleted. `, b); }
+  figAsk.hidden = figSaid.hidden = true; figOut.disabled = !figs.length; figNote.hidden = !gone; figNote.replaceChildren(); if (gone) figNote.append(`${gone.f.name} deleted. `, undoDelete());
   const card = (f, pic) => { const b = el('button', { className: 'pick' }, pic, el('span', { textContent: f.id ? f.name : 'New' })); b.figure = f.id; b.title = f.id ? f.name : 'Start again with a bare standing figure'; b.onclick = () => goTo(f, b); return b; };
   figList.replaceChildren(...figs.map((f) => card(f, el('img', { src: isPicture(f.pic) ? f.pic : '', alt: '' }))), card(BLANK, el('i', { className: 'nil', textContent: '+' }))); figCount.textContent = figs.length || ''; figNone.hidden = !!figs.length;
   syncFigures();
@@ -779,7 +783,7 @@ function remade({ pose: p, id, plain, way }) {
   const same = grounded(p); if (way) wayOf.set(same, way); return [same, own];      // where the pose it is a version of is the same, so is the version
 }
 /** What is on the stand, as this body finds it when it comes back. */
-const left = () => ({ ...recipe(pose), name, shape: body.shape });
+const left = () => ({ ...recipe(pose), name, shape: body.shape, dressed: dressed(nowFigure()) });
 /** Leave the figure for the body that comes next: `arrive` takes it over there. False, and nothing changed, if the browser will not keep all of it. */
 const handOver = () => writeAll({ [KEY]: left(), [WEAR_KEY]: body.wearing, [UNDER_KEY]: under, [PROPS_KEY]: holding, [FROM_KEY]: LOOK });
 /** The same for a saved figure of another body, which is then there just as it was saved. */
@@ -795,7 +799,7 @@ function arrive() {
   const from = read(FROM_KEY); if (!from) return; write(FROM_KEY, null); const f = from !== LOOK && Object.hasOwn(LOOKS, from) && read(keyOf(from)); if (!valid(f?.pose)) return;
   show(...remade(saved ?? { pose }));      // its own pose, but in the clothes that came along: they may bring another build
   const was = pose, fig = { name, id: openId }, to = remade(f);
-  change(() => { name = named(f); show(...to); if (current() && (name !== fig.name || !samePose(was, pose))) { setOpen(null); syncFigures(); } }, was, (current() || name !== BLANK.name) && { fig });
+  change(() => { name = named(f); show(...to); if (current() && (name !== fig.name || !samePose(was, pose) || saved?.dressed !== dressed(nowFigure()))) { setOpen(null); syncFigures(); } }, was, (current() || name !== BLANK.name) && { fig });
   $('name').value = name;
 }
 

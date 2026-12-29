@@ -116,6 +116,11 @@ const PARTS = {
     await go('reset', { expect: { figures: [], wear: [], name: 'Figure' } }, { body: 'Heavy' }, { figure: bare(mine) }, { expect: { body: 'Male', name: 'First', wear: ['tshirt'], pose: 'walk' } }); assert.deepEqual(bare((await go('figure'))[0]), bare(mine)); await go('undo', { expect: { wear: [] } });
     await go({ figure: { wear: ['tshirt', 'trousers'], props: { l: 'mug' }, shape: { build: 110 }, pose: 'sit' } }, { expect: { undo: 0 + 1, wear: ['tshirt', 'trousers'], shape: { build: 110 }, pose: 'sit' } });
     await no({ figure: { pose: 'walk', shape: { build: 500 } } }, /from 80 to 130/); await no({ figure: { hat: 1 } }, /field of figure/);
+    // a slider dragged away and back is let go like any other
+    await go({ tab: 'figure' }, { figure: { wear: [], pose: 'walk', shape: {} } }); const { undo } = (await go('state'))[0], [x, y] = await app.evaluate(`(({ left, top, width, height }) => [left + width / 2, top + height / 2])(document.querySelector('[aria-label="Height"]').getBoundingClientRect())`);
+    await go({ mouse: [[x, y], [x + 40, y], [x, y]] }, { expect: { shape: {}, undo } }, 'vary', { expect: { undo: undo + 1 } }, 'undo');
+    // Ctrl+Z does nothing on the Export screen: the file would not be what is on show
+    await go({ screen: 'export' }, { key: 'ctrl+z' }, { screen: 'main' }, { expect: { undo, pose: 'walk' } });
   },
   async 'the same figure on another body'(app) {
     const go = good(app), no = refused(app), now = async () => { const [f, s] = await go('figure', 'state'); return { ...s, q: f.pose.q }; }, SHAPES = { Male: {}, Female: { legs: 110 }, Heavy: {} }, left = {};
@@ -129,6 +134,8 @@ const PARTS = {
     }
     // back again without a change it is still the saved one
     await go({ save: 'Kept' }); const kept = await at(app, FIGURES); await go({ body: 'Female' }, { expect: { name: 'Kept', open: null, unsaved: true } }, { body: 'Male' }, { expect: { open: 'Kept', unsaved: false, undo: 0 } }); assert.equal(await at(app, FIGURES), kept);
+    // in other clothes it is a new one
+    await go({ body: 'Female' }, { add: 'cone' }, { body: 'Male' }, { expect: { open: null, unsaved: true } }, 'save'); assert.equal(JSON.stringify(JSON.parse(await at(app, FIGURES)).slice(0, -1)), kept); await go('delete', { open: 'Kept' });
     // no room to keep it: it asks first
     await go({ figure: { wear: ['jacket'], pose: 'walk' } }); await fill(app); await go({ add: ['tshirt', 'trousers'] }); await no({ body: 'Heavy' }, /can't keep/); await go({ tab: 'figure' }, { click: 'Heavyweight' }, { click: 'Cancel' }, { expect: { body: 'Male', pose: 'walk', wear: ['jacket', 'tshirt', 'trousers'] } }, { click: 'Heavyweight' });
     await app.evaluate(`setTimeout(() => document.querySelector('.ask button').click(), 50)`); for (let i = 0; i < 100 && !(await app.evaluate(`location.search === '?look=Heavy' && !!window.muster`).catch(() => false)); i++) await new Promise((r) => setTimeout(r, 50)); await go({ expect: { body: 'Heavy' } });
@@ -177,6 +184,8 @@ const PARTS = {
     // no room: one note however much is changed, none once there is room again, and then everything is kept after all
     await go('reset', { add: 'tshirt' }); await fill(app); assert.match((await notes({ add: 'jacket' })).join(), /^This browser can't keep your changes[^,]*$/); assert.equal((await notes({ add: 'trousers' }, { hold: { r: 'mug' } }, { pose: 'walk' })).length, 1); await no('save', /storage is full/);
     await app.evaluate(`localStorage.removeItem('filler')`); await go({ name: 'Kept' }, { expect: { notes: [] } }, 'reload', { expect: { name: 'Kept', wear: ['jacket', 'tshirt', 'trousers'], pose: 'walk', props: { r: 'mug:handle' } } });
+    // a deleted figure can still be brought back once there is room for it
+    await go({ save: 'Gone' }, 'delete'); await fill(app); await no('undelete', /storage is full/); await app.evaluate(`localStorage.removeItem('filler')`); await go({ click: '#figNote button' }, { expect: { figures: ['Gone'] } }, 'delete');
     // damaged, and no room to move it: it stays as it is, and nothing is saved over it
     const long = `[${'y'.repeat(3e6)}`; await put(app, FIGURES, long); await fill(app); assert.match((await notes('reload'))[0], /saved figures couldn't be read/); await no('save', /storage is full/); assert.equal((await at(app, FIGURES)).length, long.length);
     await app.evaluate(`localStorage.removeItem('filler')`); await go({ save: 'Four' }, { expect: { figures: ['Four'] } }); assert.equal((await at(app, `${FIGURES}-damaged`)).length, long.length);

@@ -125,7 +125,7 @@ export function control(app) {
   const dropped = (ids) => { const d = [...new Set(ids)].filter((id) => !body.wearing.includes(id)); return d.length ? { dropped: d } : {}; };
   const restart = (go, more) => { setTimeout(go, 30); return { reload: true, ...more }; };      // the answer goes out first
   const lose = (discard, what) => { if (app.unsaved() && !discard) fail(`The figure on the stand is not saved. Save it first, or {"${what}": {${what === 'open' ? '"figure": ..., ' : ''}"discard": true}}`); };
-  function openIt(f) { if (f.look !== LOOK) { if (!app.layOut(f)) fail(`Couldn't open ${f.name}: this browser's storage is full or turned off`); return restart(() => app.changeBody(f.look)); } app.openFigure(f); return { name: app.name }; }
+  function openIt(f) { if (f.id && f.id === app.current()?.id && !app.unsaved()) return { name: app.name }; if (f.look !== LOOK) { if (!app.layOut(f)) fail(`Couldn't open ${f.name}: this browser's storage is full or turned off`); return restart(() => app.changeBody(f.look)); } app.openFigure(f); return { name: app.name }; }
 
   function state() {
     const p = app.pose, off = app.plainOf(p), now = app.current(), limbs = limbsOf(body.wearing);
@@ -222,7 +222,7 @@ export function control(app) {
     },
     new(x) { main(); lose(x !== undefined && fields(x, ['discard'], 'new').discard, 'new'); return openIt(app.BLANK); },
     delete(x) { nothing(x, 'delete'); main(); const f = app.current(); if (!f) fail('No saved figure is open'); app.deleteFigure(); return { deleted: f.name }; },
-    undelete(x) { nothing(x, 'undelete'); main(); if (!app.gone) fail('Nothing was just deleted'); app.undelete(); },
+    undelete(x) { nothing(x, 'undelete'); main(); if (!app.gone) fail('Nothing was just deleted'); app.undelete(); if (app.gone) fail($('figNote').firstChild.textContent); },
     savefile(x) { main(); const { file = 'figures.json' } = x === undefined ? {} : fields(x, ['file'], 'savefile'); if (!app.figs.length) fail('No figures are saved yet'); return { file, figures: app.figs.length, data: base64(new TextEncoder().encode(app.fileText())) }; },
     async openfile(x) { main(); if (x === undefined) fail('openfile needs what is in the file'); const r = await app.openFile(new File([typeof x === 'string' ? x : JSON.stringify(x)], 'figures.json')); return r ?? fail([$('figNote'), $('figSaid')].filter(shown).map((n) => n.textContent).join(' ')); },
     async export(x) {
