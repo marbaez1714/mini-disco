@@ -11,6 +11,12 @@ name, keep as many figures as you like, each with its name, body, proportions, p
 Shuffle makes a random figure on the same body: a varied pose (see Vary below), clothes and props. How often each kind of clothing turns up is in `ODDS` in `app.js`. If a saved figure
 is open, it stays as it was saved and the shuffled one starts as a new figure. Undo and Redo cover poses, proportions, clothes, props and Shuffle.
 
+Drag the background to go round the figure. Scroll or pinch to zoom in on what the pointer or the fingers are on, and drag with two fingers to move the view. Zoomed out all the way, the figure is back in the
+middle. Front view shows all of it, costume and props included, clear of the buttons; it is there when that would change something. Posing never moves the camera (`frontView` and `bring` in `app.js`).
+
+Click a body part and it gets a ring with a gold knob to turn it by, in the plane you see. The torso turns about the spine. The head, neck and hips turn about axes of their own, picked in the label at the bottom:
+Turn, Nod or Tilt (`WAYS` in `app.js`), so a face can look aside while you see it from the front. The knob starts clear of the buttons.
+
 Vary gives another version of the pose the figure is in: a different lean, twist, look, stance and arms, while feet stay on the floor and a hand on a hip stays on the hip. Every click starts from the
 same pose, so it does not wander off; dragging a dot, or picking a pose, gives it a new one to start from.
 

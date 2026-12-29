@@ -46,7 +46,7 @@ In a test: `import { open } from '../muster.mjs'; const app = await open(); awai
 ## When you change the app
 
 - A new garment, prop, pose, look or slider is in the commands by itself. A new kind of button needs a command in `src/skin2/control.js`: an entry in `HELP` and one in `DO`, and a try in `test/muster.mjs`, which fails for commands it does not use.
-- Run `npm test` after every change: about a minute, on all three bodies. It exports a few outfits, poses, props and shuffled figures and runs `test/muster.mjs`, which tries every command (alone: `node test/muster.mjs`, about 20 seconds). If it says `skipped`, it found no Chrome or Edge, so only the shapes were tested, not the buttons and commands.
+- Run `npm test` after every change: about a minute, on all three bodies. It exports a few outfits, poses, props and shuffled figures and runs `test/muster.mjs`, which tries every command (alone: `node test/muster.mjs`, about 40 seconds). If it says `skipped`, it found no Chrome or Edge, so only the shapes were tested, not the buttons and commands.
 - It is a sample. After a change to one part, also run the test of that part in full: README.md names it. Those check the shapes without a browser.
 - `npm run build` before handing over: it makes `dist/mini-muster.html`, which is in git, and the pictures on the buttons (without them the buttons in a screenshot are empty).
 - The classic app (`?classic=1`) is not covered by any of this. `npm run test:classic` checks its shapes and takes 10 to 20 minutes; run it after a change to `src/solid.js`, which both apps use, or to the classic files.
