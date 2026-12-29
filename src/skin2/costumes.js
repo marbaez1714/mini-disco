@@ -183,11 +183,11 @@ function layers(b, ids) {
     // and what is worn over it ends as far from that edge as it always does
     const up = from - L[n].from; L[n] = { ...L[n], from }; for (const o in L) if (L[o].bottom < 0) L[o] = { ...L[o], bottom: o === joins ? from : L[o].bottom + up };
   }
-  // long legs end just below the top of a tall boot. One that they go into stays below the knee, and a torn leg (`ragged`) runs on into it, or its hem would cross the rim
+  // long legs end just below the top of a tall boot. One that they go into stays below the knee. The hem of a torn leg (`ragged`) may not cross the rim: it runs on into such a boot, and stays clear above any other, however short the shin
   const boot = Object.keys(L).find((n) => L[n].patch === 'shoe' && L[n].tall), k = b.head.calf_l.y, a = b.head.foot_l.y;
   if (boot) {
     if (L[boot].tucks) L[boot] = { ...L[boot], top: Math.min(L[boot].top, lerp(a, k, 0.75) / CM) };
-    const { top, tucks } = L[boot]; for (const n in L) if (L[n].leg > 1) { const torn = tucks && L[n].ragged, leg = 1 + (k - (top - 1.5 - (torn || 0)) * CM) / (k - a); L[n] = { ...L[n], leg: torn ? leg : Math.min(L[n].leg, leg), tuck: tucks }; }
+    const { top, tucks } = L[boot]; for (const n in L) if (L[n].leg > 1) { const torn = L[n].ragged ?? 0, end = torn && !tucks ? top + torn + 2 : top - 1.5 - torn, leg = 1 + (k - end * CM) / (k - a); L[n] = { ...L[n], leg: torn && tucks ? leg : Math.min(L[n].leg, leg), tuck: tucks }; }
   }
   return L;
 }
@@ -703,14 +703,15 @@ function make(b, worn) {
   for (const id of ids) if (L[id].patch) faces = sew(id);
   // hard pieces: closed solids of their own, every point of one carried alike (lump: which one it is, from 2 up; 1 is a bun)
   let piece = 2;
-  /** How far forward the figure reaches, clothes and all, near (x, y). */
+  /** How far forward the figure reaches, clothes and all, near (x, y). It looks at seven spots of every facet. On a large one none of them may be near: then it finds
+   *  the back of the figure, or nothing, and what counts is where the front is at (x, y) itself. */
   const ahead = (x, y, r) => {
     let z = -Infinity; const R = r + 1e-6;
     for (const { v } of faces) {
       const A = nodes[v[0]].p, B = nodes[v[1]].p, C = nodes[v[2]].p; if ((A[0] > x + R && B[0] > x + R && C[0] > x + R) || (A[0] < x - R && B[0] < x - R && C[0] < x - R) || (A[1] > y + R && B[1] > y + R && C[1] > y + R) || (A[1] < y - R && B[1] < y - R && C[1] < y - R)) continue;
       for (const [u, v, k] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3]]) if (flat(u * A[0] + v * B[0] + k * C[0] - x, u * A[1] + v * B[1] + k * C[1] - y) < r) z = Math.max(z, u * A[2] + v * B[2] + k * C[2]);
     }
-    return z;
+    const front = cast([x, y, 1e3], [0, 0, -1])?.[2] ?? z; return front - z > r ? front : z;
   };
   /** Where a ray from `o` along `d` first meets the figure, clothes and all. */
   const cast = (o, d) => {
