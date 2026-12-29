@@ -5,6 +5,7 @@
 // To add one, write a function (body, garment) => [{ pts, idx, w, s }] and name it in GEAR: `w` its bone weights, `s` the skin
 // point it hangs on. Keep parts that stand free 4.5 cm thick or more (0.8 mm at 32 mm).
 import { HATS } from './gear-hats.js';
+import { WILD_HATS } from './gear-hats-wild.js';
 import { MASK, skull } from './patches.js';
 
 const CM = 96.57 / 180, RAD = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t;
@@ -146,4 +147,4 @@ const collar = (b) => rollNeck(b, [24, 55, 95, 138, 180], [
   [[-1, -2], [2.6, -3.4], [5, -2], [4.2, 2.8], [2.4, 5], [-0.4, 4.2]]]);
 
 export { drum, flip, onHead, round };
-export const GEAR = { hooddown, collar, gasmask, kneepads, hardhat, soldier, fullface, ...HATS };
+export const GEAR = { hooddown, collar, gasmask, kneepads, hardhat, soldier, fullface, ...HATS, ...WILD_HATS };

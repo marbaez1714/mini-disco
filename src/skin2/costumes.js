@@ -64,6 +64,12 @@ export const GARMENTS = {
   wizard: { label: 'Wizard hat', slot: 'head', solid: 'wizard', rim: [[0, 5.2], [90, 4.8], [180, 3.8]] },
   knight: { label: 'Knight', slot: 'head', solid: 'knight', hides: true },
   chef: { label: "Chef's hat", slot: 'head', solid: 'chef', rim: [[0, 5], [30, 4.6], [54, 3], [90, 3], [180, 2]] },
+  sombrero: { label: 'Sombrero', slot: 'head', solid: 'sombrero', rim: [[0, 5.2], [90, 5], [180, 3.8]] },
+  viking: { label: 'Viking', slot: 'head', solid: 'viking', rim: [[0, 5], [30, 4.6], [54, 3], [90, 3], [180, 1]] },
+  crown: { label: 'Crown', slot: 'head', solid: 'crown', rim: [[0, 5.2], [30, 4.8], [54, 3.4], [90, 3.4], [180, 2.6]] },
+  propeller: { label: 'Propeller cap', slot: 'head', solid: 'propeller', rim: [[0, 4.8], [30, 4.4], [54, 3], [90, 3], [180, 1.2]] },
+  saucepan: { label: 'Saucepan', slot: 'head', solid: 'saucepan', rim: [[0, 5], [180, 4]] },
+  cone: { label: 'Traffic cone', slot: 'head', solid: 'cone', rim: [[0, 5], [180, 4]] },
   glasses: { label: 'Glasses', slot: 'eyes', solid: 'glasses' },
   backpack: { label: 'Backpack', slot: 'back', parts: {
     pack: { solid: 'backpack' },

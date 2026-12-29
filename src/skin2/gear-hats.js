@@ -88,4 +88,5 @@ function glasses(b) {
   return onHead(b, [frame, flip(frame), lens, flip(lens), bridge, arm, flip(arm)]);
 }
 
+export { DIRS, band, brimmed, edge, oval, rows };
 export const HATS = { cap, beanie, cowboy, wizard, knight, chef, glasses };
