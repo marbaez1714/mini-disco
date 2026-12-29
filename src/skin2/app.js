@@ -511,7 +511,7 @@ const unsaved = () => { const n = nowFigure(); return !same({ ...n, name: BLANK.
 /** Change the stored list (read again first: another tab may have added to it). False, and nothing changed, if the browser refuses. */
 function keep(change) {
   const list = change(stored());
-  try { if (stuck.has(FIGS_KEY)) throw new Error('no room'); localStorage.setItem(FIGS_KEY, JSON.stringify(list)); } catch { figNote.textContent = "Couldn't save: this browser's storage is full or turned off."; figNote.hidden = false; figPop.open(true); return false; }
+  try { if (stuck.has(FIGS_KEY)) throw new Error('no room'); localStorage.setItem(FIGS_KEY, JSON.stringify(list)); } catch { figNote.textContent = "Couldn't save: this browser's storage is full or turned off."; figPop.open(true); figNote.hidden = false; figNote.scrollIntoView({ block: 'nearest' }); return false; }
   figs = list.filter(readable); return true;
 }
 /** A picture of the figure as it stands, framed on everything it wears and holds. */
@@ -523,13 +523,15 @@ function portrait() {
   return snap(pose, { yaw, w, h, at: [x * c, (lo[1] + hi[1]) / 2, -x * s], span: Math.max(hi[1] - lo[1], ((hi[0] - lo[0]) * h) / w) * 1.12, bg: '#d3d8d0', type: 'image/jpeg' });
 }
 /** "Wizard", or "Wizard 2" if there is one already. */
-function freeName(n) {
-  const taken = new Set(figs.map((f) => f.name)); if (!taken.has(n)) return n;
-  const stem = n.replace(/ \d+$/, ''); for (let i = 2; ; i++) { const t = `${stem.slice(0, 27 - String(i).length)} ${i}`; if (!taken.has(t)) return t; }
+function freeName(n, names = figs.map((f) => f.name)) {
+  const taken = new Set(names); if (!taken.has(n)) return n;
+  for (let i = 2; ; i++) { const t = numbered(n, i); if (!taken.has(t)) return t; }
 }
+const numbered = (n, i) => `${n.replace(/ \d+$/, '').slice(0, 27 - String(i).length)} ${i}`;
+const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 function saveFigure(asNew) {
   const old = asNew ? null : current(), was = name; if (!old) { name = freeName(name); $('name').value = name; }
-  const f = structuredClone({ ...nowFigure(), id: old?.id ?? crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`, pic: portrait() });
+  const f = structuredClone({ ...nowFigure(), id: old?.id ?? newId(), pic: portrait() });
   if (!keep((l) => (l.some((x) => x?.id === f.id) ? l.map((x) => (x?.id === f.id ? f : x)) : [...l, f]))) { name = was; $('name').value = name; return false; }
   setOpen(f.id); gone = null; store(); drawFigures(); say(`${name} saved`); return true;
 }
@@ -557,16 +559,49 @@ function goTo(f, from) {
     b('Cancel', () => from?.focus()));
   figAsk.hidden = false; figAsk.querySelector('button').focus(); figAsk.scrollIntoView({ block: 'nearest' });
 }
+// All of them as one JSON file, to keep somewhere else or to open in another browser. A file may come from anyone: only what a figure is made of is taken over from it.
+const FILE = 'mini-muster-figures.json', MADE_BY = 'Mini Muster', figures = (n) => `${n} figure${n === 1 ? '' : 's'}`, isPicture = (x) => typeof x === 'string' && x.startsWith('data:image/');
+const fileText = () => JSON.stringify({ app: MADE_BY, figures: [...figs, ...stored().filter((f) => !readable(f))] });
+function saveFile() {
+  const a = el('a', { href: URL.createObjectURL(new Blob([fileText()], { type: 'application/json' })), download: FILE }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  sayFile(`Download started: ${FILE}, with ${figures(figs.length)}.${unsaved() ? " Changes you haven't saved aren't in it." : ''}`);
+}
+/** A figure from a file, without its id, or null if it cannot be read. */
+function fromFile(f) {
+  try {
+    if (!readable(f)) return null; const { root, q, hands } = f.pose;
+    return { look: f.look, name: f.name.trim().slice(0, $('name').maxLength) || BLANK.name, pose: { root, q: Object.fromEntries(body.names.map((n) => [n, q[n]])), ...(hands && { hands: { l: hands.l, r: hands.r } }) },
+      shape: tidyShape(f.shape), wear: tidy(f.wear), under: tidy(f.under), props: tidyHold(f.props), pic: isPicture(f.pic) ? f.pic : '' };
+  } catch { return null; }
+}
+/** Those of `list` that are not `here` yet, each with a free name. A figure that got another name when it was opened before counts as here. */
+function onlyNew(list, here) {
+  const left = new Set(here), names = here.map((f) => f.name), known = (called) => (f) => { for (const g of left) if (called(f.name, g.name) && same({ ...f, name: g.name }, g)) return left.delete(g); return false; };
+  const isHere = known((a, b) => a === b), wasRenamed = known((a, b) => { const i = / (\d+)$/.exec(b)?.[1]; return !!i && b === numbered(a, i); });
+  return list.filter((f) => !isHere(f)).filter((f) => !wasRenamed(f)).map((f) => { const n = freeName(f.name, names); names.push(n); return { ...f, name: n, id: newId() }; });
+}
+/** Add the figures in this file to the saved ones. Says what came of it; null if nothing could be done. */
+async function openFile(file) {
+  let data = null; try { if (file.size < 5e7) data = JSON.parse(await file.text()); } catch { /* not JSON */ }
+  figPop.open(true); if (data?.app !== MADE_BY || !Array.isArray(data.figures)) { sayFile("That file couldn't be opened: it is damaged, or it has no Mini Muster figures in it."); return null; }
+  const good = data.figures.map(fromFile).filter(Boolean), unreadable = data.figures.length - good.length; let add = [];
+  if (good.length && !keep((l) => [...l, ...(add = onlyNew(good, l.filter(readable)))])) return null;
+  const added = add.length, already = good.length - added; drawFigures();
+  sayFile([added && `${figures(added)} added.`, already && `${figures(already)} already here.`, unreadable && `${figures(unreadable)} couldn't be read.`].filter(Boolean).join(' ') || 'There are no figures in that file.'); return { added, already, unreadable };
+}
+function sayFile(text) { figSaid.textContent = text; figSaid.hidden = false; figSaid.scrollIntoView({ block: 'nearest' }); say(text); }
 const figWord = el('span'), figSave = el('button', { id: 'figSave', innerHTML: icon('<path d="M5 4h11l3.5 3.5V20H5ZM8.5 4v5h6V4M8.5 20v-6.5h7V20"/>') }), figCopy = el('button', { className: 'poseBtn', textContent: 'Save a copy' }), figDelete = el('button', { className: 'poseBtn', textContent: 'Delete' });
-const figNote = el('p', { className: 'how', role: 'status', hidden: true }), figAsk = el('div', { className: 'ask', role: 'group', ariaLabel: 'Unsaved changes', hidden: true }), figList = el('div', { className: 'picks figs' }), figNone = el('p', { className: 'how', textContent: 'Nothing saved yet. Save keeps the figure you are making here.' });
+const figOut = el('button', { className: 'poseBtn', textContent: 'Save to file' }), figIn = el('button', { className: 'poseBtn', textContent: 'Open file' }), figPick = el('input', { type: 'file', id: 'figFile', accept: '.json,application/json', hidden: true }), figSaid = el('p', { id: 'figSaid', className: 'how', hidden: true });
+const figNote = el('p', { id: 'figNote', className: 'how', role: 'status', hidden: true }), figAsk = el('div', { className: 'ask', role: 'group', ariaLabel: 'Unsaved changes', hidden: true }), figList = el('div', { className: 'picks figs' }), figNone = el('p', { className: 'how', textContent: 'Nothing saved yet. Save keeps the figure you are making here.' });
 const figCount = el('small'), figButton = el('button', { id: 'figOpen', title: 'My figures', ariaLabel: 'My figures', innerHTML: icon('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>') });
-const figPanel = el('div', { id: 'figures', className: 'pop', role: 'dialog', ariaLabel: 'My figures' }, figAsk, figNote, figNone, figList, el('div', { className: 'figActs' }, figCopy, figDelete), el('p', { className: 'how', textContent: 'Kept in this browser, on this device.' }));
-figSave.append(figWord); figButton.append(el('span', { textContent: 'My figures' }), figCount); const figPop = popUp(figButton, figPanel);
+const figPanel = el('div', { id: 'figures', className: 'pop', role: 'dialog', ariaLabel: 'My figures' }, figAsk, figNote, figNone, figList, el('div', { className: 'figActs' }, figCopy, figDelete), el('p', { className: 'how', textContent: 'Kept in this browser, on this device. Save them to a file for a copy to keep or to open elsewhere.' }), el('div', { className: 'figActs' }, figOut, figIn, figPick), figSaid);
+figSave.append(figWord); figButton.append(el('span', { textContent: 'My figures' }), figCount); const figPop = popUp(figButton, figPanel, () => { figSaid.hidden = true; });
+figOut.onclick = saveFile; figIn.onclick = () => figPick.click(); figPick.onchange = () => { const [file] = figPick.files; figPick.value = ''; if (file) openFile(file); };
 figSave.onclick = () => saveFigure(); figCopy.onclick = () => saveFigure(true); figDelete.onclick = deleteFigure;
 function drawFigures() {
-  figAsk.hidden = true; figNote.hidden = !gone; figNote.replaceChildren(); if (gone) { const b = el('button', { className: 'poseBtn', textContent: 'Undo' }); b.onclick = undelete; figNote.append(`${gone.f.name} deleted. `, b); }
+  figAsk.hidden = figSaid.hidden = true; figOut.disabled = !figs.length; figNote.hidden = !gone; figNote.replaceChildren(); if (gone) { const b = el('button', { className: 'poseBtn', textContent: 'Undo' }); b.onclick = undelete; figNote.append(`${gone.f.name} deleted. `, b); }
   const card = (f, pic) => { const b = el('button', { className: 'pick' }, pic, el('span', { textContent: f.id ? f.name : 'New' })); b.figure = f.id; b.title = f.id ? f.name : 'Start again with a bare standing figure'; b.onclick = () => goTo(f, b); return b; };
-  figList.replaceChildren(...figs.map((f) => card(f, el('img', { src: /^data:image\//.test(f.pic) ? f.pic : '', alt: '' }))), card(BLANK, el('i', { className: 'nil', textContent: '+' }))); figCount.textContent = figs.length || ''; figNone.hidden = !!figs.length;
+  figList.replaceChildren(...figs.map((f) => card(f, el('img', { src: isPicture(f.pic) ? f.pic : '', alt: '' }))), card(BLANK, el('i', { className: 'nil', textContent: '+' }))); figCount.textContent = figs.length || ''; figNone.hidden = !!figs.length;
   syncFigures();
 }
 function syncFigures() {
@@ -822,7 +857,7 @@ window.muster = control({
   $, body, poser, view, goal, past, future, BLANK, tabs: Object.keys(TABS), valid, isPose, sameOn, plainOf: (p) => plainOf.get(p), change, commit, show, store, select, land: grounded, posed, ringAxis, toScreen, tall, snap,
   reproportion, setShape, wear, dressUp, hold, gripFor, armless, honk, useHand, openTab, changeBody, unsaved, current, saveFigure, openFigure, deleteFigure, undelete, openPrint, closePrint, build,
   setUnder: (ids) => write(UNDER_KEY, under = ids), wearButton: (id) => wearButtons.find((b) => b.garment === id), lookButton: (id) => lookButtons.find((b) => b.look === id),
-  toViewer: () => camera.getWorldDirection(V()).negate(), refresh: () => { still = false; redraw = true; }, settleProps: () => { if (body.stale || propsStale) drawProps(); },
+  fileText, openFile, toViewer: () => camera.getWorldDirection(V()).negate(), refresh: () => { still = false; redraw = true; }, settleProps: () => { if (body.stale || propsStale) drawProps(); },
   get pose() { return pose; }, get name() { return name; }, get lib() { return lib; }, get holding() { return holding; }, get under() { return under; }, get hand() { return hand; }, get tab() { return tab; }, get figs() { return figs; }, get gone() { return gone; },
   get selected() { return selected; }, get printing() { return printing; }, get built() { return built; }, get look() { return painter.id; }, get busy() { return !!drag || !!shaping; }, get still() { return still; },
 });

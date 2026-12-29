@@ -45,6 +45,8 @@ export const HELP = {
   open: 'Open a saved figure by name or id: {"open": "Wizard"}. Refuses to lose unsaved work unless {"open": {"figure": "Wizard", "discard": true}}.',
   new: 'Start again with a bare figure. {"new": {"discard": true}} drops unsaved work.',
   delete: 'Delete the saved figure that is open.', undelete: 'Bring back the one just deleted.',
+  savefile: 'Save to file: all saved figures as one JSON file. Alone, or {"savefile": {"file": "a.json"}}.',
+  openfile: 'Open file: adds the figures in such a file to the saved ones. It takes what is in the file, as text or as JSON: {"openfile": {"app": "Mini Muster", "figures": [...]}}.',
   export: 'Make the STL through the Export screen and say whether it is one closed piece: alone, or {"export": {"file": "a.stl"}} to keep it.',
   picture: 'The figure alone in its plain colours: {"picture": {"file": "a.png", "yaw": 16, "pitch": 5, "width": 360, "height": 520}}.',
   click: 'Click any button by its text, label or CSS selector: {"click": "My figures"}. For what has no command of its own.',
@@ -212,8 +214,8 @@ export function control(app) {
     },
     look(x) { main(); app.lookButton(oneOf(x, Object.keys(STYLES), 'look')).click(); }, tab(x) { main(); app.openTab(oneOf(x, app.tabs, 'tab')); }, hand(x) { main(); app.useHand(oneOf(x, Object.keys(HANDS), 'hand')); },
     async screen(x) { ready(); if (oneOf(x, ['main', 'export'], 'screen') === 'export') { if (!app.printing) await app.openPrint(); } else if (app.printing) app.closePrint(); return { notes: notes() }; },
-    save(x) { main(); if (x !== undefined) DO.name(x); if ($('figSave').disabled) return { saved: app.name }; if (!app.saveFigure()) fail($('figures').textContent); return { saved: app.name }; },
-    copy(x) { nothing(x, 'copy'); main(); if (!app.saveFigure(true)) fail($('figures').textContent); return { saved: app.name }; },
+    save(x) { main(); if (x !== undefined) DO.name(x); if ($('figSave').disabled) return { saved: app.name }; if (!app.saveFigure()) fail($('figNote').textContent); return { saved: app.name }; },
+    copy(x) { nothing(x, 'copy'); main(); if (!app.saveFigure(true)) fail($('figNote').textContent); return { saved: app.name }; },
     open(x) {
       main(); const { figure, discard } = typeof x === 'string' ? { figure: x } : fields(x, ['figure', 'discard'], 'open', ['figure']), f = app.figs.find((g) => g.id === figure) ?? app.figs.find((g) => g.name === figure);
       if (!f) oneOf(figure, app.figs.map((g) => g.name), 'saved figure'); lose(discard, 'open'); return openIt(f);
@@ -221,6 +223,8 @@ export function control(app) {
     new(x) { main(); lose(x !== undefined && fields(x, ['discard'], 'new').discard, 'new'); return openIt(app.BLANK); },
     delete(x) { nothing(x, 'delete'); main(); const f = app.current(); if (!f) fail('No saved figure is open'); app.deleteFigure(); return { deleted: f.name }; },
     undelete(x) { nothing(x, 'undelete'); main(); if (!app.gone) fail('Nothing was just deleted'); app.undelete(); },
+    savefile(x) { main(); const { file = 'figures.json' } = x === undefined ? {} : fields(x, ['file'], 'savefile'); if (!app.figs.length) fail('No figures are saved yet'); return { file, figures: app.figs.length, data: base64(new TextEncoder().encode(app.fileText())) }; },
+    async openfile(x) { main(); if (x === undefined) fail('openfile needs what is in the file'); const r = await app.openFile(new File([typeof x === 'string' ? x : JSON.stringify(x)], 'figures.json')); return r ?? fail([$('figNote'), $('figSaid')].filter(shown).map((n) => n.textContent).join(' ')); },
     async export(x) {
       ready(); const { file } = x === undefined ? {} : fields(x, ['file'], 'export'), was = app.printing; if (!was) await app.openPrint(); else await app.build();
       const b = app.built, said = notes(); if (!was) app.closePrint(); if (!b) fail(said.join(' ') || 'It would not build');

@@ -116,7 +116,7 @@
 
 /* Saved figures */
 .poseBtn{padding:8px 13px;min-height:40px;border-radius:9px;background:var(--tile);font-weight:600}
-.poseBtn:hover{background:#dbd8cc}
+.poseBtn:not(:disabled):hover{background:#dbd8cc}
 .poseBtn.main{background:var(--mustard)}
 .figActs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .figs img{max-width:none;aspect-ratio:4/5;object-fit:cover;border-radius:6px}
@@ -124,6 +124,9 @@
 .figs span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 p.how{font-size:14px;line-height:1.4;color:var(--quiet);margin:0 0 10px}
 .figActs+p.how{margin:10px 0 0}
+#figSaid{color:var(--ink);font-weight:600}
+#figNote,#figSaid{scroll-margin:14px}
+.poseBtn:disabled{opacity:.45;cursor:default}
 p.how .poseBtn{margin-left:6px}
 .ask{background:var(--lit);border-radius:10px;padding:10px 12px 12px;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:6px}
 .ask .poseBtn:not(.main){background:#fff}
