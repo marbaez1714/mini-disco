@@ -232,7 +232,7 @@ export function openEdges(mesh) {
 
 export function writeStl(mesh) {
   const verts = flat(mesh.verts), tris = flat(mesh.tris), n = tris.length / 3, out = new DataView(new ArrayBuffer(84 + 50 * n));
-  [...'Mini Muster. Units: millimetres.'].forEach((c, i) => out.setUint8(i, c.charCodeAt(0)));
+  [...'Mini Muster. Units: millimetres. License: CC BY-NC-SA 4.0, not for sale.'].forEach((c, i) => out.setUint8(i, c.charCodeAt(0)));
   out.setUint32(80, n, true);
   for (let t = 0, o = 84; t < n; t++, o += 50) {
     const a = tris[t * 3] * 3, b = tris[t * 3 + 1] * 3, c = tris[t * 3 + 2] * 3, ax = verts[a], ay = verts[a + 1], az = verts[a + 2], bx = verts[b], by = verts[b + 1], bz = verts[b + 2], cx = verts[c], cy = verts[c + 1], cz = verts[c + 2];

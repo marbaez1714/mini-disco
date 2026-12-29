@@ -149,10 +149,14 @@ In the classic app, scale is measured from the soles to the eyes of a standing f
 
 Free for noncommercial use. Please don't sell it, or anything made with it.
 
-- **Code:** [PolyForm Noncommercial 1.0.0](LICENSE.md).
-- **Figures:** the bodies, clothes, hair, props and poses, pictures of them, and every STL the app exports are under
-  [CC BY-NC-SA 4.0](LICENSE-FIGURES.txt). Print, share and remix them with credit to Mini Muster, under the same license. Selling the files or the prints is not allowed.
+- **Program code:** [PolyForm Noncommercial 1.0.0](LICENSE.md).
+- **Figures:** the shapes and poses the program contains or makes are only under [CC BY-NC-SA 4.0](LICENSE-FIGURES.txt), also where they are written as code. That is the bodies
+  (such as `src/skin2/looks/`), clothes, costumes, hair, props and poses, pictures of them, and every STL the app exports. Print, share and remix them with credit to Mini Muster,
+  under the same license. Selling the files or the prints is not allowed.
+- **Changed versions of the app** hold both. You may share them for noncommercial use, each part under its own license.
 - **Other people's work inside:** three.js (MIT), manifold-3d (Apache 2.0) and the font Barlow Semi Condensed (SIL Open Font License) keep their own licenses, see
   [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+Pull requests are not accepted for now, so that all of it stays under one owner. Ideas and bug reports are welcome as issues.
 
 Required Notice: Copyright 2026 Mario Baez

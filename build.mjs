@@ -13,8 +13,9 @@ const css = readFileSync('src/style.css', 'utf8').replace(/\/\*FONT(\d+)\*\//g, 
 const js = out.outputFiles[0].text.replaceAll('</script', '<\\/script');
 // The libraries inside ask for their notices to go wherever they go, and so do our own licenses. The bundler drops them, so they go on top here.
 const notices = `Mini Muster. Copyright 2026 Mario Baez. Noncommercial use only.
-Code: PolyForm Noncommercial 1.0.0, https://polyformproject.org/licenses/noncommercial/1.0.0
-Figures and exported STLs: CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/
+Program code: PolyForm Noncommercial 1.0.0, https://polyformproject.org/licenses/noncommercial/1.0.0
+The shapes and poses it contains or makes, pictures of them and exported STLs: only CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/
+Changed versions that hold both may be shared for noncommercial use, each part under its own license.
 Required Notice: Copyright 2026 Mario Baez
 
 ${readFileSync('THIRD-PARTY-NOTICES.txt', 'utf8')}`;
