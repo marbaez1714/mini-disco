@@ -188,11 +188,11 @@ function layers(b, ids) {
     // and what is worn over it ends as far from that edge as it always does
     const up = from - L[n].from; L[n] = { ...L[n], from }; for (const o in L) if (L[o].bottom < 0) L[o] = { ...L[o], bottom: o === joins ? from : L[o].bottom + up };
   }
-  // long legs end just below the top of a tall boot. One that they go into stays below the knee, and a torn leg (`ragged`) runs on into it, or its hem would cross the rim
+  // long legs end just below the top of a tall boot. One that they go into stays below the knee. The hem of a torn leg (`ragged`) may not cross the rim: it runs on into such a boot, and stays clear above any other, however short the shin
   const boot = Object.keys(L).find((n) => L[n].patch === 'shoe' && L[n].tall), k = b.head.calf_l.y, a = b.head.foot_l.y;
   if (boot) {
     if (L[boot].tucks) L[boot] = { ...L[boot], top: Math.min(L[boot].top, lerp(a, k, 0.75) / CM) };
-    const { top, tucks } = L[boot]; for (const n in L) if (L[n].leg > 1) { const torn = tucks && L[n].ragged, leg = 1 + (k - (top - 1.5 - (torn || 0)) * CM) / (k - a); L[n] = { ...L[n], leg: torn ? leg : Math.min(L[n].leg, leg), tuck: tucks }; }
+    const { top, tucks } = L[boot]; for (const n in L) if (L[n].leg > 1) { const torn = L[n].ragged ?? 0, end = torn && !tucks ? top + torn + 2 : top - 1.5 - torn, leg = 1 + (k - end * CM) / (k - a); L[n] = { ...L[n], leg: torn && tucks ? leg : Math.min(L[n].leg, leg), tuck: tucks }; }
   }
   return L;
 }
@@ -657,9 +657,10 @@ function make(b, worn) {
     return (laid[on][v] = q);
   };
   let skin; const made = lists(), bare = new Array(V.length), nodes = [];
-  const use = (v, on) => {
-    const list = on ? made[on] : bare; if (list[v] !== undefined) return list[v];
-    const { p, w, c, mix } = V[v], patch = on && L[on].patch ? on : null, cloth = on && !patch && fit[on], turned = cloth ? cloth.follow(w) : w; list[v] = nodes.length;
+  /** The point of layer `on` at corner v, as facet `t` of it has it. */
+  const use = (v, on, t) => {
+    const list = on ? made[on] : bare, i = v + (apart.get(v)?.get(t) ?? 0) * V.length; if (list[i] !== undefined) return list[i];
+    const { p, w, c, mix } = V[v], patch = on && L[on].patch ? on : null, cloth = on && !patch && fit[on], turned = cloth ? cloth.follow(w) : w; list[i] = nodes.length;
     return nodes.push({ p: [...place(v, on)], s: p, c, w: turned, hold: !!cloth && cloth.bend(turned), arm: m.arm(w), mix, on: patch ? null : on, patch, least: on ? 0.5 * CM * (ids.length - rank.get(on)) : 0, lump: 0 }) - 1;
   };
   let faces = [], hung, falls;
@@ -689,12 +690,19 @@ function make(b, worn) {
     return left;
   }
   const side = sides(tris, V.length);
-  for (const { v, on } of tris) faces.push({ v: L[on]?.patch ? v : [use(v[0], on), use(v[1], on), use(v[2], on)], on });
+  // Where a hem comes back to a corner it already goes through, the cloth on either side has a point of its own there, or its ledges would share a side.
+  const apart = new Map(), met = new Map();                                            // apart: corner -> facet -> which of those points, if not the first
+  for (const t of tris) if (t.on && !L[t.on].patch) for (let k = 0; k < 3; k++) {
+    const a = t.v[k], other = side(t.v[(k + 1) % 3], a)?.on, key = a * 256 + rank.get(t.on); if (other === t.on || L[other]?.patch || (other && rank.get(other) < rank.get(t.on))) continue;
+    const n = met.get(key) ?? 0; met.set(key, n + 1); if (!n || new Set(tris.filter((x) => x.v.includes(a)).map((x) => x.on)).size > 2) continue;
+    if (!apart.has(a)) apart.set(a, new Map()); for (let x = t; x?.on === t.on; x = side(a, x.v[(x.v.indexOf(a) + 2) % 3])) apart.get(a).set(x, n);
+  }
+  for (const t of tris) { const { v, on } = t; faces.push({ v: L[on]?.patch ? v : [use(v[0], on, t), use(v[1], on, t), use(v[2], on, t)], on }); }
   // The ledge at each hem: from the edge of the cloth in to what is under it.
-  for (const { v, on } of tris) if (on) for (let k = 0; k < 3; k++) {
-    const a = v[k], c = v[(k + 1) % 3], other = side(c, a)?.on;
+  for (const t of tris) if (t.on) for (let k = 0; k < 3; k++) {
+    const { v, on } = t, a = v[k], c = v[(k + 1) % 3], other = side(c, a)?.on;
     if (other === on || (L[on].patch && (!other || L[on].joins === other)) || L[other]?.joins === on || (other && rank.get(other) < rank.get(on))) continue;       // once per edge, from the outer side
-    const A = use(a, on), C = use(c, on), D = use(a, other), E = use(c, other); faces.push({ v: [C, A, D], on: null, part: on }, { v: [C, D, E], on: null, part: on });
+    const A = use(a, on, t), C = use(c, on, t), D = use(a, other), E = use(c, other); faces.push({ v: [C, A, D], on: null, part: on }, { v: [C, D, E], on: null, part: on });
   }
   // Where three layers meet at one point (a jacket's edge crossing the hem of a T-shirt) the ledges leave a small gap: close it.
   const fans = new Map(), two = new Array(V.length); for (const { v, on } of tris) for (const i of v) { const x = (two[i] ??= [on]); if (x.length < 3 && !x.includes(on)) x.push(on); }
@@ -708,14 +716,15 @@ function make(b, worn) {
   for (const id of ids) if (L[id].patch) faces = sew(id);
   // hard pieces: closed solids of their own, every point of one carried alike (lump: which one it is, from 2 up; 1 is a bun)
   let piece = 2;
-  /** How far forward the figure reaches, clothes and all, near (x, y). */
+  /** How far forward the figure reaches, clothes and all, near (x, y). It looks at seven spots of every facet. On a large one none of them may be near: then it finds
+   *  the back of the figure, or nothing, and what counts is where the front is at (x, y) itself. */
   const ahead = (x, y, r) => {
     let z = -Infinity; const R = r + 1e-6;
     for (const { v } of faces) {
       const A = nodes[v[0]].p, B = nodes[v[1]].p, C = nodes[v[2]].p; if ((A[0] > x + R && B[0] > x + R && C[0] > x + R) || (A[0] < x - R && B[0] < x - R && C[0] < x - R) || (A[1] > y + R && B[1] > y + R && C[1] > y + R) || (A[1] < y - R && B[1] < y - R && C[1] < y - R)) continue;
       for (const [u, v, k] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3]]) if (flat(u * A[0] + v * B[0] + k * C[0] - x, u * A[1] + v * B[1] + k * C[1] - y) < r) z = Math.max(z, u * A[2] + v * B[2] + k * C[2]);
     }
-    return z;
+    const front = cast([x, y, 1e3], [0, 0, -1])?.[2] ?? z; return front - z > r ? front : z;
   };
   /** Where a ray from `o` along `d` first meets the figure, clothes and all. */
   const cast = (o, d) => {
