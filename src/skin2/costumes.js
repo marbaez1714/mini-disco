@@ -70,6 +70,11 @@ export const GARMENTS = {
   propeller: { label: 'Propeller cap', slot: 'head', solid: 'propeller', rim: [[0, 4.8], [30, 4.4], [54, 3], [90, 3], [180, 1.2]] },
   saucepan: { label: 'Saucepan', slot: 'head', solid: 'saucepan', rim: [[0, 5], [180, 4]] },
   cone: { label: 'Traffic cone', slot: 'head', solid: 'cone', rim: [[0, 5], [180, 4]] },
+  tricorn: { label: 'Tricorn', slot: 'head', solid: 'tricorn', rim: [[0, 5.2], [90, 5], [180, 3.8]] },
+  jester: { label: "Jester's cap", slot: 'head', solid: 'jester', rim: [[0, 4.8], [30, 4.4], [54, 3], [90, 3], [180, 1.2]] },
+  lampshade: { label: 'Lampshade', slot: 'head', solid: 'lampshade', rim: [[0, 5], [180, 4]] },
+  duck: { label: 'Rubber duck', slot: 'head', solid: 'duck', rim: [[0, 4.8], [30, 4.4], [54, 3], [90, 3], [180, 1.6]] },
+  cake: { label: 'Cake', slot: 'head', solid: 'cake', rim: [[0, 5], [180, 4]] },
   glasses: { label: 'Glasses', slot: 'eyes', solid: 'glasses' },
   backpack: { label: 'Backpack', slot: 'back', parts: {
     pack: { solid: 'backpack' },
