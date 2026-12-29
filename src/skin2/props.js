@@ -12,7 +12,8 @@
 //   - what goes through the floor is cut off there.
 // If it goes through the body in some pose, it stays where it is and `body.crowded` says so: the panel then suggests another grip (`fitting`).
 //
-// To add a prop, add an entry to PROPS: the app's buttons and the tests pick it up. Keep every part 1.5 or thicker (0.5 mm on the 32 mm man). A hand is
+// To add a prop, add an entry to PROPS: the app's buttons and the tests pick it up. Keep every part 2.4 or thicker (0.8 mm on the 32 mm man; only the
+// walls of the mug, phone and bag are thinner): test/thin.mjs checks it. A hand is
 // about 7.5 wide in a prop's own units: leave a handle that long. A grip has a `label`, `ways` (where the prop lies in the hand, see ways.js) and a
 // `hold`: what each finger and the thumb do on it, in the prop's own terms and without angles (the list is at the top of grip.js).
 // `upright`: it is best kept that way up, so a hand that takes it starts with a grip that does; `room`: how much of the prop may be inside the body before it counts as in the way.
@@ -57,7 +58,7 @@ const SIZE = 1;
 // Mug: 0 to TALL upright, its handle towards +x. Two fingers go through the handle: LOOP is the middle of its bar, between ARMS up and down.
 const TALL = 7.8, WIDE = 2.6, LOOP = WIDE + 2.95, ARMS = [1.3, 6.6], EAR = 1.5;
 const mug = [
-  loft([round(8, WIDE - 0.35, 0), round(8, WIDE, TALL), round(8, WIDE - 1.05, TALL), round(8, WIDE - 1.2, TALL - 1.8)]),
+  loft([round(8, WIDE - 0.35, 0), round(8, WIDE, TALL), round(8, WIDE - 1.35, TALL), round(8, WIDE - 1.5, TALL - 1.8)]),
   bar([[WIDE - 1, ARMS[1]], [LOOP, ARMS[1]], [LOOP, ARMS[0]], [WIDE - 1, ARMS[0]]], EAR, 1.7),
 ];
 /** By its handle, the first two fingers through it. */
@@ -82,7 +83,7 @@ const stick = ({ length }) => [
 // Shopping bag: the strap's top bar is at the origin and the bag hangs below it.
 const DROP = 5.6, DEEP = 12;
 const bag = [
-  loft([oblong(5.8, 2.5, -DROP - DEEP), oblong(6.6, 3, -DROP), oblong(5.6, 1.8, -DROP), oblong(5.5, 1.7, -DROP - 1.6)]),
+  loft([oblong(5.8, 2.5, -DROP - DEEP), oblong(6.6, 3, -DROP), oblong(5.3, 1.65, -DROP), oblong(5.2, 1.55, -DROP - 1.6)]),
   tube(1.1, 5.9),
   ...[-1, 1].map((s) => bar([[5.1 * s, -DROP - 3], [4.9 * s, 0.8]], 2, 2.2)),
 ];

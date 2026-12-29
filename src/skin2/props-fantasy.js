@@ -44,7 +44,8 @@ const sword = [
 
 /** One half of the axe head, towards +x: narrow at the haft, a wide curved edge. */
 function bit(s) {
-  const slice = (x, mid, h, t) => [V(x, -h, -t), V(mid, 0, -t), V(x, h, -t), V(x, h, t), V(mid, 0, t), V(x, -h, t)].map((p) => V(p.x * s, p.y + 22, p.z));
+  // each slice starts in its middle, as the ends are closed from the first point: so the cutting edge is as wide all along
+  const slice = (x, mid, h, t) => [V(mid, 0, -t), V(x, h, -t), V(x, h, t), V(mid, 0, t), V(x, -h, t), V(x, -h, -t)].map((p) => V(p.x * s, p.y + 22, p.z));
   return loft([slice(-1, -1, 2.6, 1.6), slice(3.4, 3.4, 3, 1.6), slice(7.4, 9, 7.4, 1.35), slice(8.3, 10.4, 7.8, EDGE / 2)]);
 }
 const axe = [

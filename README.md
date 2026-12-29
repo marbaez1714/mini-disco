@@ -120,6 +120,7 @@ and what to click. To add one, add an entry; the button, the pose, Shuffle and t
 - When things touch, nothing is crushed out of shape: a solid with a `least` moves aside whole, along with the pieces of its part that touch it, by 2 cm at most (`ASIDE` in `costumes.js`), and what is left overlaps. Hair keeps about half its thickness (`THICK`). Only cloth dents point by point.
 - Waifu is a grown anime heroine in a maid's dress, on any of the bodies. Her face is a smooth one laid over the figure's own and measured on it (`features`), and her tails are tied lower under a hat.
 - Parts with `bare: 'top'` (or `bottom`, `head`, `any`) are only there when nothing of the kind is worn, such as the gnome's hat and tunic.
+- `BODY=Male node test/thin.mjs` (also `Female`, `Heavy`; about a minute) finds what is too thin to print: it exports every garment, costume and grip of a prop and names each piece with a place under 0.6 mm. `--only=robot,mug` looks at those alone. What is thin on purpose is listed at its top (`ON_PURPOSE`, for now two pieces of the clown).
 - `node test/loose.mjs rex run` says which piece of a figure comes off in a pose. `test/costumes.mjs --all --part=1/3` runs a third of the poses, to run side by side.
 
 ### Props
@@ -144,7 +145,7 @@ A mug, phone, walking stick, tools, weapons and more in either hand (Props in th
 - A prop never changes the pose of the body and is never put away. Where more than `room` of it is inside the body, a hard piece of clothing or the floor, it stays where it is and the app says so. In the
   export it is joined to whatever it touches. Cloth gives way and does not count.
 - Webbing (`web.js`) fills the corners and narrow slits between the hand and the prop, so they print as one lump without gaps. It is worked out from the shapes for every grip, so a new prop or body needs nothing for it. It lies a little inside the edges of the fingers and the prop, so it does not thicken the outline of the hand; only a hold that would be too weak that way gets more. In that file `ROUND` says how much is filled and `INSET` how far it is drawn in.
-- The grip is sunk into the palm (`BED`, and `SINK` for the fingers, in `grip.js`), so hand and prop export as one strong piece. Keep every part at least 1.5 units (0.5 mm) thick, and handles about
+- The grip is sunk into the palm (`BED`, and `SINK` for the fingers, in `grip.js`), so hand and prop export as one strong piece. Keep every part at least 2.4 units (0.8 mm) thick; `test/thin.mjs` fails under 0.6 mm. Only the mug, the phone and the bag are thinner, 1.3 to 1.6 units (about 0.5 mm), and may not go under 0.4 mm in the smallest hand (`SMALL` in that test). Keep handles about
   7.5 units long, the width of a hand. `SIZE` in `props.js` makes all props larger or smaller.
 
 Check a change with `BODY=Male node test/grip.mjs` (every grip: three fingers and the thumb on it, nothing too deep, enough of the hand fused to it, no two grips of a prop alike, and nothing moves in the hand in any

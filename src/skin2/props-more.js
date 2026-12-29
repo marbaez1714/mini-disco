@@ -23,11 +23,11 @@ export function more({ loft, round }) {
 
   // --- the props ------------------------------------------------------------------------------------------------------------
   // Frying pan: open upwards, its handle along x with the hand at the origin and the pan towards +x. The handle goes in at the rim, so the pan lies a little lower.
-  const PAN = 12.6, RIM = 1, BASE = RIM - 3.3, pan = [
-    spun(14, PAN, [[BASE, 5.3], [BASE + 0.5, 5.8], [RIM - 0.4, 6.7], [RIM, 6.5], [RIM, 5.3], [RIM - 0.4, 5], [BASE + 1.5, 4.5]]),
+  const PAN = 13.3, RIM = 1, BASE = RIM - 3.5, pan = [
+    spun(14, PAN, [[BASE, 6], [BASE + 0.5, 6.5], [RIM - 0.4, 7.4], [RIM, 7.2], [RIM, 4.8], [RIM - 0.4, 4.8], [BASE + 2.4, 4.6]]),
     loft([[-5.8, 0.8], [-5.2, 1.35], [-3.6, 1.3], [3, 1.3], [4.4, 1.45], [4.8, 1.1]].map(([x, r]) => round(8, r, 0).map((p) => V(x, p.x, p.z)))),
     loft([[4, 1.2, 1.2, 0], [5.2, 1.2, 1.2, -0.1], [6.8, 1.3, 2.3, -0.5], [7.4, 1.2, 2.3, -0.6]].map(([x, h, w, y]) => [V(x, y - h, -w), V(x, y - h, w), V(x, y + h, w), V(x, y + h, -w)])),
-    spun(14, PAN, [[BASE + 0.3, 3.9], [BASE + 1.7, 3.9], [BASE + 1.85, 3.7]]),
+    spun(14, PAN, [[BASE + 0.3, 4.1], [BASE + 2.5, 4.1], [BASE + 2.65, 3.9]]),
   ];
 
   // First-aid case: a soft white box that opens like a book, the line between its halves all the way round, a heart on either side. It hangs from its handle, which is at the origin.
@@ -54,7 +54,7 @@ export function more({ loft, round }) {
       level: { label: 'Held level', ways: panned({ turn: 180, lie: 8 }), hold: { fingers: 'wrap', thumb: { line: [1, 0, 0] } } },
       bat: { label: 'Like a bat', ways: panned({ turn: -90, lie: 20, at: -1 }), hold: { fingers: 'wrap', thumb: 'lock' } },
       down: { label: 'Hanging down', ways: panned({ turn: -90, lie: 58 }), hold: { fingers: [14, 5, -5, -14].map((lean) => ({ as: 'wrap', lean })), thumb: 'meet' } },
-      base: { label: 'Under the base', ways: at([PAN, 0, 0], tray({ foot: -BASE, x: V(-0.5, 0, -0.85), along: 9.6, side: -1.4 })), hold: { fingers: spread, thumb: { on: [PAN - 3.2, RIM - 0.4, -5.7] } } },
+      base: { label: 'Under the base', ways: at([PAN, 0, 0], tray({ foot: -BASE, x: V(-0.5, 0, -0.85), along: 10.2, side: -1.4 })), hold: { fingers: spread, thumb: { on: [PAN - 3.5, RIM - 0.4, -6.3] } } },
     } },
     firstaid: { label: 'First-aid case', upright: true, solids: () => kit, room: 0.2, grips: {
       handle: { label: 'By the handle', ways: hung({ r: 1.2, where: 'palm' }), swings: axle, hold: { fingers: 'curl', thumb: 'lock' } },
