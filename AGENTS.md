@@ -46,6 +46,6 @@ In a test: `import { open } from '../muster.mjs'; const app = await open(); awai
 ## When you change the app
 
 - A new garment, prop, pose, look or slider is in the commands by itself. A new kind of button needs a command in `src/skin2/control.js`: an entry in `HELP` and one in `DO`, and a try in `test/muster.mjs`, which fails for commands it does not use.
-- `node test/muster.mjs` checks all of this in about 20 seconds. README.md has the other tests; those check the shapes without a browser.
+- `node test/muster.mjs` checks all of this in about 40 seconds. README.md has the other tests; those check the shapes without a browser.
 - `npm run build` before handing over: it makes `dist/mini-muster.html`, which is in git, and the pictures on the buttons (without them the buttons in a screenshot are empty).
 - The classic app (`?classic=1`) is not covered.

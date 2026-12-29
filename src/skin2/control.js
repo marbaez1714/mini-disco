@@ -37,7 +37,7 @@ export const HELP = {
   select: 'Click a body part: {"select": "upperarm_l"}, or null for none.',
   boop: 'Click the nose (or button) of the costume.',
   where: 'Where every dot is, in the world and on the page (for `mouse`).',
-  view: 'The camera: "front", or {"view": {"yaw": 90, "pitch": 10, "dist": 285}} in degrees; yaw 90 looks at the figure\'s left side.',
+  view: 'The camera: "front" shows the whole figure, clear of the buttons; or {"view": {"yaw": 90, "pitch": 10, "dist": 60, "at": [0, 90, 0]}}, in degrees; yaw 90 looks at the figure\'s left side, `at` is the place it looks at. In `state`, `whole` says whether all of the figure is to be seen.',
   look: `How it is drawn: ${Object.keys(STYLES).join(', ')}.`,
   tab: 'Open a tab of the panel.', hand: 'The hand the Props tab is for: "l" or "r".',
   screen: '"export" opens the Export screen, "main" goes back.',
@@ -132,7 +132,7 @@ export function control(app) {
       body: LOOK, name: app.name, shape: { ...body.shape }, wear: clothes(body.wearing), props: { ...app.holding }, pose: poseId(), varied: !!off && off !== p,
       ...(mode()?.limbs && { limbs }), ...(mode()?.gaze && { eyes: Object.fromEntries(body.wearing.filter((x) => EYE_WEAR[x]).map((x) => [EYE_WEAR[x].slot, EYE_WEAR[x].eye])) }),
       lowest: round(body.lowest()), undo: app.past.length, redo: app.future.length, open: now?.name ?? null, unsaved: app.unsaved(), figures: app.figs.map((f) => f.name),
-      view: { yaw: round(deg(app.goal.yaw), 1), pitch: round(deg(app.goal.pitch), 1), dist: round(app.goal.dist, 1) }, look: app.look, tab: app.tab, hand: app.hand, selected: app.selected, screen: app.printing ? 'export' : 'main',
+      view: { yaw: round(deg(app.goal.yaw), 1), pitch: round(deg(app.goal.pitch), 1), dist: round(app.goal.dist, 1), at: [app.goal.x, app.goal.y, app.goal.z].map((v) => round(v, 1)), whole: app.whole() }, look: app.look, tab: app.tab, hand: app.hand, selected: app.selected, screen: app.printing ? 'export' : 'main',
       notes: notes(), said: $('live').textContent,
     };
   }
@@ -207,7 +207,7 @@ export function control(app) {
     boop(x) { nothing(x, 'boop'); main(); if (!mode()?.boop) fail('Nothing to boop: this costume has no nose for it'); app.honk(); return { said: $('live').textContent }; },
     async where(x) { nothing(x, 'where'); await settle(); body.set(app.pose); const box = $('view').getBoundingClientRect(); return Object.fromEntries(Object.keys(HANDLES).filter((h) => !noHandle(body, h)).map((h) => { const p = handleAt(poser, h), [a, b] = app.toScreen(p); return [h, { world: p.toArray().map((n) => round(n)), page: [Math.round(a + box.left), Math.round(b + box.top)] }]; })); },
     async view(x) {
-      ready(); if (x === 'front') $('front').onclick(); else { fields(x, ['yaw', 'pitch', 'dist'], 'view'); const { yaw, pitch, dist } = x; if (yaw !== undefined) number(yaw, 'yaw'); if (pitch !== undefined) number(pitch, 'pitch', -6, 83); if (dist !== undefined) number(dist, 'dist', 110, 460); Object.assign(app.goal, yaw !== undefined && { yaw: rad(yaw) }, pitch !== undefined && { pitch: rad(pitch) }, dist !== undefined && { dist }); }
+      ready(); if (x === 'front') app.toFront(); else { fields(x, ['yaw', 'pitch', 'dist', 'at'], 'view'); const { yaw, pitch, dist } = x, at = x.at !== undefined && triple(x.at, 'at'); if (yaw !== undefined) number(yaw, 'yaw'); if (pitch !== undefined) number(pitch, 'pitch', -6, 83); if (dist !== undefined) number(dist, 'dist', app.NEAR, 460); Object.assign(app.goal, at && { x: at.x, y: at.y, z: at.z }, yaw !== undefined && { yaw: rad(yaw) }, pitch !== undefined && { pitch: rad(pitch) }, dist !== undefined && { dist }); }
       await settle();
     },
     look(x) { main(); app.lookButton(oneOf(x, Object.keys(STYLES), 'look')).click(); }, tab(x) { main(); app.openTab(oneOf(x, app.tabs, 'tab')); }, hand(x) { main(); app.useHand(oneOf(x, Object.keys(HANDS), 'hand')); },

@@ -1,6 +1,6 @@
 // node test/muster.mjs   (needs Chrome or Edge)
 // The JSON control of the app (muster.mjs, src/skin2/control.js) against the real app in a browser: every command there is does what it says, what is wrong is refused
-// with a reason and changes nothing, and the page reports no errors. Three browsers side by side.
+// with a reason and changes nothing, and the page reports no errors. Four browsers side by side.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -46,6 +46,24 @@ const PARTS = {
     await go({ click: 'My figures' }, { click: 'Vary' }, { viewport: [390, 844] }, { screenshot: 'phone.png' }, 'help', 'catalogue'); assert.equal(readFileSync(`${out}/phone.png`).readUInt32BE(16), 390);
     for (const [c, why] of [[{ pose: 'wlk' }, /Did you mean walk/], [{ pose: { root: [0, 0, 0] } }, /every bone/], [{ drag: { handle: 'hand_l' } }, /"by" or "to"/], [{ drag: { handle: 'tail', by: [0, 0, 0] } }, /No handle/], [{ drag: { handle: 'hand_l', by: [0, 1] } }, /\[x, y, z\]/], [{ turn: { part: 'nose', by: 3 } }, /No part/], [{ turn: { part: 'head', by: 9, axis: [0, 0, 0] } }, /somewhere/],
       [{ click: 'No such thing' }, /No button/], [{ click: 'Mug' }, /"tab": "props"/], [{ mouse: ['tail'] }, /No dot/], [{ mouse: [] }, /points/], [{ key: 'F99' }, /No key/], [{ viewport: [1] }, /viewport/], [{ view: { yaw: 'left' } }, /number/], [{ look: 'oily' }, /No look/], [{ tab: 'x' }, /No tab/], [{ expect: { nose: 1 } }, /there is no nose/]]) await no(c, why);
+  },
+  async 'the camera'(app) {
+    const go = good(app), no = refused(app), { garments } = bare((await go('catalogue'))[0]);
+    // the wheel: what the mouse is on stays there, zooming in and out again
+    for (const dot of ['head', 'hand_r', 'foot_l']) {
+      const [, was] = await go({ view: 'front' }, 'where'), at = was[dot].page, [, a] = await go({ mouse: { path: [at], wheel: -1200 } }, 'where', { expect: { view: { dist: { '<': 100 }, whole: false } } }), [, b] = await go({ mouse: { path: [at], wheel: 1200 } }, 'where');
+      for (const now of [a, b]) assert.ok(Math.hypot(now[dot].page[0] - at[0], now[dot].page[1] - at[1]) < 3, `the ${dot} went from ${at} to ${now[dot].page}`);
+    }
+    // posing does not move the camera, and all the way out the figure is in the middle
+    const [{ view }] = (await go({ mouse: { path: [[300, 300]], wheel: -500 } }, 'state')).slice(1); await go({ mouse: ['hips', [430, 560]] }, { pose: 'cheer' }, { expect: { view: { dist: view.dist, at: view.at } } });
+    await go('stand', { mouse: { path: [[300, 300]], wheel: 1000 } }, { mouse: { path: [[300, 300]], wheel: 1000 } }); const [{ hips }] = await go('where'); assert.ok(Math.hypot(hips.page[0] - 448, hips.page[1] - 400) < 40, `zoomed out the hips are at ${hips.page}`);
+    // the front view: all of every costume, in the tallest and the widest pose, clear of the buttons
+    const sizes = [[1280, 800], [1024, 768], [375, 812]]; await go({ hold: { r: 'stick' } });
+    for (const costume of ['', ...garments.mode, ...garments.outfit]) await go({ wear: [costume, 'wizard'].filter(Boolean) }, ...['hail', 'splits'].flatMap((pose) => [{ pose }, ...sizes.flatMap((viewport) => [{ viewport }, { view: 'front' }, { expect: { view: { whole: true } } }])]));
+    await go({ wear: ['shark', 'wizard'] }, { pose: 'disco' }); for (const viewport of sizes) {
+      await go({ viewport }, { view: { yaw: 16, pitch: 6, dist: 285, at: [0, 46, 0] } }, { expect: { view: { whole: false } } }, { click: 'Front view' }, 'where', { expect: { view: { whole: true } } }); await no({ click: 'Front view' }, /not to be seen/);
+    }
+    await no({ view: { at: [0, 1] } }, /\[x, y, z\]/); await no({ view: { dist: 5 } }, /from 45 to 460/);
   },
   async 'saving and other bodies'(app) {
     const go = good(app), no = refused(app);

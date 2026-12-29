@@ -122,7 +122,7 @@ painter.paint(mesh, { lit: 'vGlow' }); for (const s in HANDS) { painter.paint(pr
 const propNote = el('p', { id: 'propNote', role: 'status', hidden: true });
 scene.add(body.group, props, mesh);
 const camera = new THREE.PerspectiveCamera(26, 1, 10, 1500);
-const view = { yaw: 0.28, pitch: 0.1, dist: 285, y: 46 }, goal = { ...view };
+const FRONT = { yaw: 0.28, pitch: 0.1 }, view = { ...FRONT, dist: 285, x: 0, y: 46, z: 0 }, goal = { ...view };      // x, y, z: the point it looks at. The view follows the goal
 let size = [1, 1], redraw = true;      // redraw: something besides the figure or the view has changed
 function resize() {
   const { clientWidth: w, clientHeight: h } = canvas.parentElement; if (!w || !h) return;
@@ -144,7 +144,7 @@ const ring = { g: new THREE.Group(), arc: new THREE.Mesh(new THREE.TorusGeometry
   const a = new THREE.Mesh(new THREE.CircleGeometry(1, 28), dotMat('#e3b23c')), b = new THREE.Mesh(new THREE.CircleGeometry(0.5, 28), dotMat('#ffffff'));
   ring.arc.renderOrder = 12; a.renderOrder = 13; b.renderOrder = 14; ring.grip.add(a, b); ring.g.add(ring.arc, ring.grip); ring.g.visible = false; over3d.add(ring.g);
 }
-const perPixel = () => (2 * Math.tan(THREE.MathUtils.degToRad(13))) / size[1];      // world units per pixel, one unit away
+const LENS = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), perPixel = () => (2 * LENS) / size[1];      // world units per pixel, one unit away
 
 // --- picking --------------------------------------------------------------------------------------------------------
 // A stand-in mesh with the CPU-skinned positions, for rays (three's own SkinnedMesh ray test is slow at this size).
@@ -160,16 +160,78 @@ for (const s of 'lr') Object.assign(HANDLE_OF_BONE, { ['clavicle_' + s]: 'hand_'
 const xy = (e) => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
 const toScreen = (p) => { const v = p.clone().project(camera); return [((v.x + 1) / 2) * size[0], ((1 - v.y) / 2) * size[1]]; };
 const rayAt = ([x, y]) => { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((x / size[0]) * 2 - 1, 1 - (y / size[1]) * 2), camera); return r; };
+const propHit = (ray) => ray.intersectObjects(props.children.filter((m) => m.visible), false)[0];
 /** What is under the pointer: a handle dot, else the body part (as {handle, bone, point}). */
 function pick(at, touch) {
   const reach = touch ? 28 : 18; let best = null, score = Infinity;
   for (const h in HANDLES) { if (noHandle(body, h)) continue; const [x, y] = toScreen(handleAt(poser, h)), d = Math.hypot(x - at[0], y - at[1]) + (HANDLES[h].small ? 4 : 0); if (d < reach && d < score) { score = d; best = h; } }
-  const ray = rayAt(at), skin = hitBody(ray), prop = ray.intersectObjects(props.children.filter((m) => m.visible), false)[0], held = prop && !(skin?.distance < prop.distance);
+  const ray = rayAt(at), skin = hitBody(ray), prop = propHit(ray), held = prop && !(skin?.distance < prop.distance);
   const hit = held ? prop : skin, bone = held ? 'hand_' + prop.object.hand : hit ? body.names[body.worn.main[hit.face.a]] : null;      // a prop is part of its hand
   if (best) return { handle: best, bone, point: handleAt(poser, best) };
   if (hit) return { handle: HANDLE_OF_BONE[bone], bone, point: hit.point };
   return null;
 }
+
+// --- the camera: the wheel and two fingers zoom in on what they are on, and Front view brings back the whole figure. Posing never moves it ------------
+const NEAR = 45, GAP = 10;      // NEAR: the closest it comes, so that a hand fills the stage;  GAP: how far the figure stays from the buttons, in pixels
+/** Which way is right, up and towards the viewer. */
+const axes = ({ yaw, pitch }) => { const right = V(Math.cos(yaw), 0, -Math.sin(yaw)), back = V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)); return [right, V().crossVectors(back, right), back]; };
+/** All that is drawn of the figure, clothes and props included: lists of x, y, z. */
+function drawnPoints() {
+  if (body.stale || propsStale) { scene.updateMatrixWorld(); redraw = true; }
+  return [mesh, ...props.children].filter((m) => m.visible).map((m) => m.geometry.attributes.position.array);
+}
+/** Where these are on the stage, as far as they are there: [left, top, right, bottom]. */
+const boxes = (...ids) => { const o = canvas.getBoundingClientRect(); return ids.map((id) => $(id).getBoundingClientRect()).filter((b) => b.width).map((b) => [b.left - o.left, b.top - o.top, b.right - o.left, b.bottom - o.top]); };
+let front = {}, around = { top: [], bottom: [] };      // what frontView found last; and the buttons, as they are on the main screen
+/** The view from the front with the whole figure clear of the buttons: the usual one, or if that will not do, the one nearest to it. `lo`, `hi`: how far the figure reaches. */
+function frontView() {
+  if (!printing) around = { top: boxes('named', 'files', 'tools'), bottom: boxes('actions') };
+  const of = [pose, body.worn, holding, tall(), ...size, JSON.stringify(around)]; if (front.of?.every((x, i) => x === of[i]) && !body.stale && !propsStale) return front;
+  const all = drawnPoints(), [w, h] = size, [right, up, back] = axes(FRONT), k = tall(), usual = V(0, 46 * k, 0), dist = 285 * k;
+  const most = (v) => { let m = -Infinity; for (const p of all) for (let i = 0; i < p.length; i += 3) m = Math.max(m, p[i] * v.x + p[i + 1] * v.y + p[i + 2] * v.z); return m; };
+  // free areas: under each group of buttons at the top or beside it, and above those at the bottom
+  let free = [[GAP, GAP, w - GAP, Math.min(h, ...around.bottom.map((b) => b[1])) - GAP]];
+  for (const [l, , r, b] of around.top) free = free.flatMap(([x0, y0, x1, y1]) => [[x0, Math.max(y0, b + GAP), x1, y1], l + r < w ? [Math.max(x0, r + GAP), y0, x1, y1] : [x0, y0, Math.min(x1, l - GAP), y1]]);
+  // Seen from a distance `far`, the figure is between two edges of an area if the camera is between two places, which move apart in proportion to `far`
+  const between = (axis, lo, hi) => { const a = most(axis.clone().addScaledVector(back, hi)), b = -most(axis.clone().addScaledVector(back, lo).negate()); return { far: (a - b) / (hi - lo), at: (far, x) => THREE.MathUtils.clamp(x, a - hi * far, b - lo * far) }; };
+  let best = null; const [x, y, z] = [right, up, back].map((v) => usual.dot(v));
+  for (const [x0, y0, x1, y1] of free) {
+    if (x1 - x0 < 40 || y1 - y0 < 40) continue; const wide = LENS * camera.aspect, h1 = between(right, (x0 / w * 2 - 1) * wide, (x1 / w * 2 - 1) * wide), v1 = between(up, (1 - y1 / h * 2) * LENS, (1 - y0 / h * 2) * LENS);
+    const far = Math.max(z + dist, h1.far, v1.far), dx = h1.at(far, x) - x, dy = v1.at(far, y) - y, cost = far + 3 * Math.abs(dx) + Math.abs(dy);      // rather further off than to one side
+    if (!best || cost < best.cost) best = { cost, dist: far - z, to: usual.clone().addScaledVector(right, dx).addScaledVector(up, dy) };
+  }
+  const { x: tx, y: ty, z: tz } = best?.to ?? usual, reach = (s) => V(...[V(s), V(0, s), V(0, 0, s)].map((v) => s * most(v)));
+  return (front = { of, view: { ...FRONT, dist: best?.dist ?? dist, x: tx, y: ty, z: tz }, lo: reach(-1), hi: reach(1) });
+}
+/** Go to the front view, the short way round. */
+function toFront() { const { view: to } = frontView(), t = Math.PI * 2; Object.assign(goal, to, { yaw: Math.round(goal.yaw / t) * t + to.yaw }); }
+/** Is all of the figure on the stage and clear of the buttons, from where the camera is or is going to? */
+function whole() {
+  const all = drawnPoints(), [right, up, back] = axes(goal), at = V(goal.x, goal.y, goal.z).addScaledVector(back, goal.dist), s = 1 / perPixel(), [w, h] = size, off = [...around.top, ...around.bottom], p = V();
+  return all.every((l) => { for (let i = 0; i < l.length; i += 3) { p.fromArray(l, i).sub(at); const k = -s / p.dot(back), x = w / 2 + p.dot(right) * k, y = h / 2 - p.dot(up) * k; if (!(k > 0 && x > 0 && y > 0 && x < w && y < h) || off.some((b) => x > b[0] && y > b[1] && x < b[2] && y < b[3])) return false; } return true; });
+}
+/** Would Front view do something that can be seen? */
+function awayFromFront() {
+  const { view: to } = frontView(), dist = Math.abs(Math.log(goal.dist / to.dist)), aside = Math.hypot(goal.x - to.x, goal.y - to.y, goal.z - to.z) / to.dist;
+  return Math.abs(Math.sin((goal.yaw - to.yaw) / 2)) > 0.12 || Math.abs(goal.pitch - to.pitch) > 0.15 || dist > 0.08 || aside > 0.05 || (dist + aside > 0.01 && !whole());
+}
+/** What is at this place on the stage: a point of the figure, or if it is not there, one just as far off. */
+function pointAt(at) {
+  const ray = rayAt(at), skin = hitBody(ray), prop = propHit(ray), hit = prop && !(skin?.distance < prop.distance) ? prop : skin;
+  return hit?.point ?? ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(V()), V(view.x, view.y, view.z)), V());
+}
+/** Look from `k` times as far, with this point of the scene at this place on the stage. */
+function bring(point, at, k = 1) {
+  const { view: to, lo, hi } = frontView(), far = Math.max(460, to.dist * 1.5, goal.dist), dist = THREE.MathUtils.clamp(goal.dist * k, NEAR, far), [right, up, back] = axes(goal);
+  const deep = (Math.max(20, V(goal.x, goal.y, goal.z).sub(point).dot(back) + goal.dist) * dist) / goal.dist, s = perPixel() * deep;
+  const aim = point.clone().addScaledVector(back, deep - dist).addScaledVector(right, (size[0] / 2 - at[0]) * s).addScaledVector(up, (at[1] - size[1] / 2) * s);
+  // It keeps looking at the figure, so that it cannot get lost. Further off than the front view it comes back to the middle of it.
+  const share = THREE.MathUtils.clamp((far - dist) / (far - to.dist), 0, 1), was = share < 1 ? to : goal;
+  for (const a of 'xyz') { const mid = (lo[a] + hi[a]) / 2; goal[a] = THREE.MathUtils.clamp(aim[a], mid + (Math.min(lo[a], to[a], was[a]) - mid) * share, mid + (Math.max(hi[a], to[a], was[a]) - mid) * share); }
+  goal.dist = dist;
+}
+function orbit(dx, dy) { goal.yaw -= dx * 0.008; goal.pitch = THREE.MathUtils.clamp(goal.pitch + dy * 0.006, -0.12, 1.45); }
 
 // --- glow ----------------------------------------------------------------------------------------------------------
 let hover = null, held = null, selected = null;
@@ -213,9 +275,12 @@ function grounded(p) { return land(body, p); }
 
 // --- pointer ---------------------------------------------------------------------------------------------------------------
 let drag = null, over = null; const posing = () => drag?.mode === 'grab' || drag?.mode === 'turn', pointers = new Map();      // over: where the mouse is, looked at once a frame
+/** Two fingers: what is between them stays there, so they move the view as well as zoom it. */
+const fingers = () => { const [a, b] = [...pointers.values()]; return { at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], gap: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])) }; };
+const pinch = () => { const { at, gap } = fingers(); return { mode: 'pinch', gap, point: pointAt(at) }; };
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId); const at = xy(e); over = null; pointers.set(e.pointerId, at);
-  if (pointers.size > 1) { cancelDrag(); drag = { mode: 'pinch' }; return; }
+  if (pointers.size > 1) { cancelDrag(); drag = pinch(); return; }
   const touch = e.pointerType !== 'mouse';
   if (e.button !== 2 && onGrip(at, touch)) { drag = startTurn(at); canvas.style.cursor = 'grabbing'; redraw = true; return; }
   const p = e.button === 2 || printing ? null : pick(at, touch);
@@ -227,10 +292,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (!pointers.has(e.pointerId)) { if (e.pointerType === 'mouse' && !printing) over = at; return; }
   const was = pointers.get(e.pointerId); pointers.set(e.pointerId, at);
   if (!drag) return;
-  if (drag.mode === 'pinch') {
-    const [a, b] = [...pointers.values()]; if (!b) return;
-    const gap = Math.hypot(a[0] - b[0], a[1] - b[1]); if (drag.gap) zoom(drag.gap / Math.max(gap, 1)); drag.gap = gap; return;
-  }
+  if (drag.mode === 'pinch') { const { at: mid, gap } = fingers(); bring(drag.point, mid, drag.gap / gap); drag.gap = gap; return; }
   if (drag.mode === 'orbit') { orbit(at[0] - was[0], at[1] - was[1]); return; }
   if (drag.mode === 'press') {
     if (Math.hypot(at[0] - drag.start[0], at[1] - drag.start[1]) < 5) return;
@@ -250,7 +312,7 @@ canvas.addEventListener('pointermove', (e) => {
 function posed() { const low = body.lowest(); if (low < 0) { body.bones.pelvis.position.y -= low; body.update(); } pose = body.get(); proxyPose = null; }
 function release(e, cancelled) {
   if (!pointers.delete(e.pointerId)) return;
-  if (pointers.size || !drag) { if (drag?.mode === 'pinch' && pointers.size === 1) drag = { mode: 'orbit' }; return; }
+  if (pointers.size || !drag) { if (drag?.mode === 'pinch') drag = pointers.size > 1 ? pinch() : { mode: 'orbit' }; return; }
   const d = drag; drag = null; held = null; canvas.style.cursor = '';
   if (d.mode === 'grab') { if (cancelled) show(d.before); else { commit(grounded(pose), d.before); hinted(); say(`${HANDLES[d.handle].label} moved`); } }
   else if (d.mode === 'turn') { if (cancelled) { ring.angle = d.first; show(d.before); } else { commit(grounded(pose), d.before); say(`${nice(selected)} turned`); } }
@@ -266,11 +328,9 @@ function point() {
   if (h !== hover) { hover = h; glow(); } canvas.style.cursor = h || grip ? 'grab' : '';
 }
 canvas.addEventListener('pointerleave', () => { over = null; if (!drag && ring.hover) { ring.hover = false; redraw = true; } if (!drag && hover) { hover = null; glow(); } });
-canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); const at = xy(e); bring(pointAt(at), at, Math.exp(e.ctrlKey ? THREE.MathUtils.clamp(e.deltaY, -20, 20) * 0.01 : e.deltaY * 0.001)); }, { passive: false });      // ctrlKey: two fingers on a touchpad, in small steps
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 function cancelDrag() { if (drag?.mode === 'turn') ring.angle = drag.first; if (posing()) show(drag.before); drag = null; held = null; glow(); }
-function zoom(k) { goal.dist = THREE.MathUtils.clamp(goal.dist * k, 110, 460); }
-function orbit(dx, dy) { goal.yaw -= dx * 0.008; goal.pitch = THREE.MathUtils.clamp(goal.pitch + dy * 0.006, -0.12, 1.45); }
 
 // --- turning: click a body part, then drag the grip on the ring round it (as in the classic app) ---------------------------------
 const NAMES = { pelvis: 'Hips', spine_01: 'Lower back', spine_02: 'Middle back', spine_03: 'Chest', neck_01: 'Neck', head: 'Head', clavicle: 'Collarbone', upperarm: 'Upper arm', lowerarm: 'Forearm', hand: 'Hand', thigh: 'Thigh', calf: 'Shin', foot: 'Foot' };
@@ -347,7 +407,7 @@ function setShape(shape) {
 }
 /** How far the view has to stand back for a tall figure: 1 for any body as it was made. */
 const tall = () => Math.max(1, body.data.marks.head_top.y / 98.6);
-function framed(act) { const k = tall(); act(); goal.dist *= tall() / k; goal.y = 46 * tall(); }
+function framed(act) { const k = tall(); act(); const by = tall() / k; for (const a of ['dist', 'x', 'y', 'z']) goal[a] *= by; }
 function syncShape() { for (const id in SHAPE) slid(id, body.shape[id] ?? 100); shapeReset.hidden = !Object.keys(body.shape).length; }
 // clothes: each button puts a garment on or takes it off
 const wearButtons = Object.keys(GARMENTS).filter((id) => !LIMB_WEAR[id] && !EYE_WEAR[id]).map((id) => {
@@ -411,7 +471,7 @@ function noseOf(t) { const id = body.wearing.find((x) => MODES[x]?.boop); if (!i
   return lump[idx[t * 3]] === booped.lump;
 }
 let booped = {};
-function onNose(at) { const ray = rayAt(at), hit = hitBody(ray), prop = ray.intersectObjects(props.children.filter((m) => m.visible), false)[0]; return !!hit && noseOf(hit.faceIndex) && !(prop?.distance < hit.distance); }
+function onNose(at) { const ray = rayAt(at), hit = hitBody(ray), prop = propHit(ray); return !!hit && noseOf(hit.faceIndex) && !(prop?.distance < hit.distance); }
 /** The middle of the nose on screen, as it was last drawn. */
 function noseAt() { const P = body.figure(), { parts, idx } = body.worn, c = V(); let n = 0; parts.forEach((p, t) => { if (noseOf(t)) { c.add(V().fromArray(P, idx[t * 3] * 3)); n++; } }); return toScreen(c.divideScalar(n)); }
 /** Things that fly off the stage: over the picture, never in the way, gone when they are done. */
@@ -652,7 +712,7 @@ $('body').replaceChildren(...Object.values(panes));
 const helpButton = el('button', { id: 'help', title: 'How it works', ariaLabel: 'How it works', textContent: '?' }), helpPanel = el('div', { id: 'helpPanel', className: 'pop', role: 'dialog', ariaLabel: 'How it works' }, el('dl', {}, ...[
   ['White dots', 'Drag one to move a hand, a foot, the head or the hips.'], ['Gold dots', 'Drag one to swing an elbow or a knee.'],
   ['Click a body part', 'It gets a ring. Drag the gold knob on the ring to turn the part. Look from another side to turn it another way.'],
-  ['The background', 'Drag it to look round the figure. Scroll or pinch to zoom.'], ['Vary', 'Holds the pose differently: another lean, look, stance and arms. Each click gives a new version of the same pose.'], ['Eyes', 'Shows while a mascot costume with goofy eyes is on. Each click gives it other ones.'], ['Undo', 'Ctrl+Z takes back anything, also Shuffle.'],
+  ['Looking round', 'Drag the background to go round the figure. Scroll or pinch to zoom in on a spot; two fingers also move the view. Front view shows the whole figure again.'], ['Vary', 'Holds the pose differently: another lean, look, stance and arms. Each click gives a new version of the same pose.'], ['Eyes', 'Shows while a mascot costume with goofy eyes is on. Each click gives it other ones.'], ['Undo', 'Ctrl+Z takes back anything, also Shuffle.'],
 ].flatMap(([t, d]) => [el('dt', { textContent: t }), el('dd', { textContent: d })])));
 popUp(helpButton, helpPanel);
 $('title').querySelector('label').innerHTML = `${icon('<path d="M4.5 19.5 5.6 15 16 4.6l3.4 3.4L9 18.4ZM14 6.6l3.4 3.4"/>')}<span>Name</span>`;
@@ -672,7 +732,7 @@ $('name').value = name;
 $('name').onchange = () => { name = $('name').value.trim() || name; $('name').value = name; store(); };
 $('undo').onclick = () => step(past, future, 'Undone');
 $('redo').onclick = () => step(future, past, 'Redone');
-$('front').onclick = () => { const t = Math.PI * 2; goal.yaw = Math.round(goal.yaw / t) * t + 0.28; goal.pitch = 0.1; goal.dist = 285 * tall(); };
+$('front').onclick = toFront;
 $('stand').onclick = () => { commit(copyPose(lib.stand)); say('Standing'); };
 $('surprise').onclick = shuffle;
 $('flip').onclick = () => { change(() => { const p = grounded(mirror(pose)), was = holding, plain = plainOf.get(pose); if (body.handed.lost) wear(mirrored(body.wearing)); hold({ l: was.r, r: was.l }); show(p, plain && grounded(mirror(plain))); }); say('Mirrored'); };
@@ -746,7 +806,6 @@ function tick(now) {
   const k = 1 - Math.exp(-dt * 14);
   if (over) point();
   if (!moving() && unwebbed(body)) propsStale = true;
-  const off = Math.abs(Math.sin((goal.yaw - 0.28) / 2)) > 0.12 || Math.abs(goal.pitch - 0.1) > 0.15 || Math.abs(Math.log(goal.dist / tall() / 285)) > 0.08; if ($('front').hidden === off) $('front').hidden = !off;      // only there when it does something
   const how = `${held} ${hover} ${drag?.mode} ${printing}`, moved = body.stale || propsStale || redraw || how !== drawn; let going = moved; drawn = how; redraw = false;
   for (const a in view) { const d = goal[a] - view[a]; if (!d) continue; going = true; view[a] = Math.abs(d) < 1e-4 ? goal[a] : view[a] + d * k; }
   const wanted = (h) => (noHandle(body, h) || printing || drag?.mode === 'orbit' || drag?.mode === 'pinch' ? 0 : h === (held ?? hover) ? 1 : posing() ? 0 : HANDLES[h].small ? 0.55 : 0.8);
@@ -755,8 +814,8 @@ function tick(now) {
   if (painter.moves && !calm.matches && now - animated > 30) going = true;      // a look that moves by itself, at 30 pictures a second
   still = !going; if (still) return; animated = now;
   const c = Math.cos(view.pitch);
-  camera.position.set(Math.sin(view.yaw) * c * view.dist, view.y + Math.sin(view.pitch) * view.dist, Math.cos(view.yaw) * c * view.dist);
-  camera.lookAt(0, view.y, 0); camera.updateMatrixWorld();
+  camera.position.set(view.x + Math.sin(view.yaw) * c * view.dist, view.y + Math.sin(view.pitch) * view.dist, view.z + Math.cos(view.yaw) * c * view.dist);
+  camera.lookAt(view.x, view.y, view.z); camera.updateMatrixWorld();
   const px = perPixel(); ring.g.visible = !!selected && !printing; if (selected) placeRing();
   for (const h in dots) {
     const d = dots[h], p = handleAt(poser, h), near = h === (held ?? hover);
@@ -766,9 +825,10 @@ function tick(now) {
   }
   if (moved) renderer.shadowMap.needsUpdate = true; painter.render(camera, view.dist, calm.matches ? 0 : (now / 1000) % 3600);
   renderer.autoClear = false; renderer.render(over3d, camera); renderer.autoClear = true;
+  if (!moving()) { const off = awayFromFront(); if ($('front').hidden === off) $('front').hidden = !off; }      // only there when it does something
 }
-if (lib !== own) { framed(() => {}); Object.assign(view, { y: goal.y, dist: goal.dist *= tall() }); fillPoses(); }
-syncShape(); show(pose); buttons(); markPoses(); markWear(); markProps(); requestAnimationFrame(tick);
+if (lib !== own) fillPoses();
+syncShape(); show(pose); buttons(); markPoses(); markWear(); markProps(); resize(); toFront(); Object.assign(view, goal); requestAnimationFrame(tick);
 if ('requestIdleCallback' in window) requestIdleCallback(loadMaker); else setTimeout(loadMaker, 1500);
 
 /** Draw a pose from a given side into an image (for the docs and the reviews): no handles, framed on the body. */
@@ -796,7 +856,7 @@ window.skinMuster = {
 };
 // Everything a user can do here, as JSON: see control.js, and AGENTS.md for how to use it.
 window.muster = control({
-  $, body, poser, view, goal, past, future, BLANK, tabs: Object.keys(TABS), valid, isPose, sameOn, plainOf: (p) => plainOf.get(p), change, commit, show, store, select, land: grounded, posed, ringAxis, toScreen, tall, snap,
+  $, body, poser, view, goal, past, future, BLANK, tabs: Object.keys(TABS), valid, isPose, sameOn, plainOf: (p) => plainOf.get(p), change, commit, show, store, select, land: grounded, posed, ringAxis, toScreen, tall, snap, toFront, whole, NEAR,
   reproportion, setShape, wear, dressUp, hold, gripFor, armless, honk, useHand, openTab, changeBody, unsaved, current, saveFigure, openFigure, deleteFigure, undelete, openPrint, closePrint, build,
   setUnder: (ids) => write(UNDER_KEY, under = ids), wearButton: (id) => wearButtons.find((b) => b.garment === id), lookButton: (id) => lookButtons.find((b) => b.look === id),
   toViewer: () => camera.getWorldDirection(V()).negate(), refresh: () => { still = false; redraw = true; }, settleProps: () => { if (body.stale || propsStale) drawProps(); },
