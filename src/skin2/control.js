@@ -38,7 +38,7 @@ export const HELP = {
   select: 'Click a body part: {"select": "upperarm_l"}, or null for none. For the head, neck_01 and pelvis also which way the knob turns it: {"select": {"part": "head", "way": "nod"}}.',
   boop: 'Click the nose (or button) of the costume.',
   where: 'Where every dot is, in the world and on the page (for `mouse`), and the `knob` that turns the selected part.',
-  view: 'The camera: "front" shows the whole figure, clear of the buttons; or {"view": {"yaw": 90, "pitch": 10, "dist": 60, "at": [0, 90, 0]}}, in degrees; yaw 90 looks at the figure\'s left side, `at` is the place it looks at. In `state`, `whole` says whether all of the figure is to be seen.',
+  view: 'The camera: "front" shows the whole figure, clear of the buttons; or {"view": {"yaw": 90, "pitch": 10, "dist": 60, "at": [0, 90, 0]}}, in degrees; yaw 90 looks at the figure\'s left side, `at` is the place it looks at. After "front" the camera goes along when a click would leave the figure out of view; after another view, or the wheel, it stays. In `state`, `whole` says whether all of the figure is to be seen.',
   look: `How it is drawn: ${Object.keys(STYLES).join(', ')}.`,
   tab: 'Open a tab of the panel.', hand: 'The hand the Props tab is for: "l" or "r".',
   screen: '"export" opens the Export screen, "main" goes back.',
@@ -209,7 +209,7 @@ export function control(app) {
     boop(x) { nothing(x, 'boop'); main(); if (!mode()?.boop) fail('Nothing to boop: this costume has no nose for it'); app.honk(); return { said: $('live').textContent }; },
     async where(x) { nothing(x, 'where'); await settle(); body.set(app.pose); const box = $('view').getBoundingClientRect(); const at = (p) => { const [a, b] = app.toScreen(p); return { world: p.toArray().map((n) => round(n)), page: [Math.round(a + box.left), Math.round(b + box.top)] }; }; return { ...Object.fromEntries(Object.keys(HANDLES).filter((h) => !noHandle(body, h)).map((h) => [h, at(handleAt(poser, h))])), ...(app.selected && !app.printing && { knob: at(app.knobAt()) }) }; },
     async view(x) {
-      ready(); if (x === 'front') app.toFront(); else { fields(x, ['yaw', 'pitch', 'dist', 'at'], 'view'); const { yaw, pitch, dist } = x, at = x.at !== undefined && triple(x.at, 'at'); if (yaw !== undefined) number(yaw, 'yaw'); if (pitch !== undefined) number(pitch, 'pitch', -6, 83); if (dist !== undefined) number(dist, 'dist', app.NEAR, 460); Object.assign(app.goal, at && { x: at.x, y: at.y, z: at.z }, yaw !== undefined && { yaw: rad(yaw) }, pitch !== undefined && { pitch: rad(pitch) }, dist !== undefined && { dist }); }
+      ready(); if (x === 'front') app.toFront(); else { fields(x, ['yaw', 'pitch', 'dist', 'at'], 'view'); const { yaw, pitch, dist } = x, at = x.at !== undefined && triple(x.at, 'at'); if (yaw !== undefined) number(yaw, 'yaw'); if (pitch !== undefined) number(pitch, 'pitch', -6, 83); if (dist !== undefined) number(dist, 'dist', app.NEAR, 460); Object.assign(app.goal, at && { x: at.x, y: at.y, z: at.z }, yaw !== undefined && { yaw: rad(yaw) }, pitch !== undefined && { pitch: rad(pitch) }, dist !== undefined && { dist }); app.steer(); }
       await settle();
     },
     look(x) { main(); app.lookButton(oneOf(x, Object.keys(STYLES), 'look')).click(); }, tab(x) { main(); app.openTab(oneOf(x, app.tabs, 'tab')); }, hand(x) { main(); app.useHand(oneOf(x, Object.keys(HANDS), 'hand')); },

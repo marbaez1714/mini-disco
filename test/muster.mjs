@@ -58,7 +58,7 @@ const PARTS = {
       const [, was] = await go({ view: 'front' }, 'where'), at = was[dot].page, [, a] = await go({ mouse: { path: [at], wheel: -1200 } }, 'where', { expect: { view: { dist: { '<': 100 }, whole: false } } }), [, b] = await go({ mouse: { path: [at], wheel: 1200 } }, 'where');
       for (const now of [a, b]) assert.ok(Math.hypot(now[dot].page[0] - at[0], now[dot].page[1] - at[1]) < 3, `the ${dot} went from ${at} to ${now[dot].page}`);
     }
-    // posing does not move the camera, and all the way out the figure is in the middle
+    // after that the camera is the user's: posing does not move it, and all the way out the figure is in the middle
     const [{ view }] = (await go({ mouse: { path: [[300, 300]], wheel: -500 } }, 'state')).slice(1); await go({ mouse: ['hips', [430, 560]] }, { pose: 'cheer' }, { expect: { view: { dist: view.dist, at: view.at } } });
     await go('stand', { mouse: { path: [[300, 300]], wheel: 1000 } }, { mouse: { path: [[300, 300]], wheel: 1000 } }); const [{ hips }] = await go('where'); assert.ok(Math.hypot(hips.page[0] - 448, hips.page[1] - 400) < 40, `zoomed out the hips are at ${hips.page}`);
     // the front view: all of every costume, in the tallest and the widest pose, clear of the buttons
@@ -68,6 +68,21 @@ const PARTS = {
       await go({ viewport }, { view: { yaw: 16, pitch: 6, dist: 285, at: [0, 46, 0] } }, { expect: { view: { whole: false } } }, { click: 'Front view' }, 'where', { expect: { view: { whole: true } } }); await no({ click: 'Front view' }, /not to be seen/);
     }
     await no({ view: { at: [0, 1] } }, /\[x, y, z\]/); await no({ view: { dist: 5 } }, /from 45 to 460/);
+    // Until the user moves it, it goes along with a click that would leave the figure out of view; from the first visit on, so clear of the tip too
+    const now = async () => (await go('state'))[0].view, seen = async (what) => { const [, { view }] = await go('where', 'state'), offered = await app.evaluate(`document.getElementById('front').checkVisibility()`); assert.ok(view.whole && !offered, `${what}: ${view.whole ? 'Front view is offered' : 'not all of it is to be seen'}`); return view; };
+    const start = [{ figure: { wear: ['tshirt', 'trousers'], pose: 'stand', props: { l: '', r: '' } } }, { view: 'front' }], clicks = [{ add: 'mascot' }, { pose: 'hail' }, { pose: 'lounge' }, { add: 'cone' }], beside = [40, 300];
+    await go({ viewport: [1024, 768] }, 'reset'); await seen('the first visit');
+    // a click beside the figure does not make it the user's, a small change is no reason to move, and dragging a dot or a slider never does
+    await go(...start, { mouse: [beside, beside.map((v) => v + 2)] }); const front = await now(); await go({ add: 'shoes' }); assert.deepEqual(await now(), front); await go({ drag: { handle: 'hand_r', by: [-40, 60, 0] } }, { mouse: ['hand_l', [420, 5]] }); assert.deepEqual(await now(), { ...front, whole: false }, 'a dot moved it'); await go('stand'); await seen('Stand up');
+    await go(...start); const there = await now(); await app.evaluate(`{ const r = document.querySelector('[aria-label="Height"]'); r.value = 120; r.oninput(); r.onchange(); }`); await go({ expect: { shape: { height: 120 } } }); assert.deepEqual(await now(), { ...there, whole: false }, 'a slider moved it'); await go({ shape: null });
+    for (const viewport of [[1024, 768], [375, 812]]) {
+      const what = (c) => `${JSON.stringify(c)} at ${viewport}`; await go({ viewport }, ...start); let moved = 0; const from = await now();
+      for (const c of clicks) { await go(...start, c); moved += (await seen(what(c))).dist !== from.dist; } assert.ok(moved > 1, 'it never went along');
+      // the Export screen: in the middle, also where it makes the stage lower, and back
+      await go(...start, { screen: 'export' }); await seen(what('export')); const [{ hips: { page: [x, y] } }] = await go('where'), [w, h] = await app.evaluate(`(({ clientWidth: w, clientHeight: h }) => [w, h])(document.getElementById('stage'))`); assert.ok(Math.abs(x - w / 2) < 25 && Math.abs(y - h / 2) < h * 0.1, what([x, y])); await go({ screen: 'main' }); assert.deepEqual(await seen(what('back')), from);
+      // zoomed in it stays as it is, until Front view
+      await go({ mouse: { path: [beside], wheel: -300 } }); const mine = await now(); await go(...clicks, 'undo', 'mirror', 'vary', { screen: 'export' }, { screen: 'main' }); assert.deepEqual({ ...(await now()), whole: mine.whole }, mine, what('zoomed in')); await go({ click: 'Front view' }); await seen(what('Front view'));
+    }
   },
   async 'turning with the knob'(app) {
     const go = good(app), no = refused(app);
