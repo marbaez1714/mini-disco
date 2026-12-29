@@ -521,7 +521,7 @@ function useHand(s) { hand = s; markProps(); }
 function gripFor(s, id) { if (!id) return ''; body.set(pose); return `${id}:${fitting(body, s, id)[0] ?? Object.keys(PROPS[id].grips)[0]}`; }
 const propButtons = ['', ...Object.keys(PROPS)].map((id) => {
   const b = tile(id ? PROPS[id].label : 'Nothing', id && 'prop-' + id); b.prop = id;
-  b.onclick = () => { if (id && heldAs(holding[hand])?.id === id) return; change(() => hold({ ...holding, [hand]: gripFor(hand, id) })); say(`${HANDS[hand]} hand: ${id ? PROPS[id].label.toLowerCase() : 'nothing'}`); };
+  b.onclick = () => { const to = heldAs(holding[hand])?.id === id ? '' : id; change(() => hold({ ...holding, [hand]: gripFor(hand, to) })); say(`${HANDS[hand]} hand: ${to ? PROPS[to].label.toLowerCase() : 'nothing'}`); };      // what it holds already comes off
   return b;
 });
 // the grips of what the chosen hand holds
