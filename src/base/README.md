@@ -46,7 +46,7 @@ The export there is the bare figure at one size (the male standing is 32 mm): no
 
 ## Clothes for the base bodies (`src/skin2/costumes.js`)
 
-Three tops (T-shirt, long sleeves, hoodie), an open jacket, shorts, trousers or a skirt, shoes or ankle boots, three hairstyles, three helmets
+Three tops (T-shirt, long sleeves, hoodie), an open jacket, a gilet or a long coat, shorts, trousers or a skirt, shoes, ankle boots or wellies, three hairstyles, three helmets
 and a one-piece hazmat suit, on all three bodies (Clothes in the app, or `?wear=longsleeve,trousers,shoes,bob`). One of each row at a time, in
 any combination; the hazmat suit takes the place of everything else, and taking it off brings the earlier clothes back. A garment is part of
 the body's mesh: the skin is cut along the hems, the covered part is pushed out into cloth, and a ledge joins cloth to skin. So no skin
@@ -63,7 +63,7 @@ is left underneath to poke through, the export stays one closed piece, and the c
 - Order in the list is the order of wear, outermost first. An outer garment stands at least 1.1 cm off the one under it. Two hems may run at
   different heights but must not cross each other. `over` is how far it stands off instead of 1.1.
 - `parts`: a garment made of several layers (the hoodie is a body, a pocket and a hood), each written like a garment of its own.
-- `open`: a front opening, as [height, half width] points; `panel`: the same for a piece sewn on in front (a pocket). `from` with `sleeve`: a
+- `open`: a front opening, as [height, half width] points, with sleeves (jacket) or with the armholes of a `vest` (gilet; its `top` only says from how high up the cloth hangs); `panel`: the same for a piece sewn on in front (a pocket). `from` with `sleeve`: a
   cuff, from there down to the sleeve's end.
 
 Hems that are not a straight line round the body (`src/skin2/cuts.js`): `vest` (neckline and armholes of the tank top and the dress), `bib` and `strap` (dungarees, the
@@ -109,6 +109,8 @@ body's surface (`face`), so they follow a changed face. Solids with `lump` 200 t
   `BODY=Female node test/costumes-inside.mjs skirt,skirt+boots` (says where the inside of any cloth shows, in every pose; also `Male`, `Heavy`).
   `BODY=Female node test/costumes-through.mjs skirt+shoes` says where leg skin comes out through the skirt.
 - **Boots** are shoes with `tall` and a `shaft`; long trousers end just below their top, so the boot shows.
+- **Wellies** reach up the calf and have `tucks` as well: long legs go into them instead of over them. They stand above the trousers in `GARMENTS`, their rim is level and goes round the shin,
+  and the trouser leg narrows from the knee down to fit inside (`tuck` in `costumes.js`). The rows of a `shaft` go from the top down.
 - **Hood of the hazmat suit** (`patch: 'hood'`): shares its lower edge with the suit (`joins`), so there is no ledge at the neck. Its opening ends on the gas mask's outline
   (`MASK` in `src/skin2/patches.js`, used by both), just under the mask's front, so one runs into the other without a rim.
 
@@ -122,7 +124,7 @@ What still reaches the floor is cut flat there (a few millimetres at most); wher
   feet staying on the floor, and a hand or forearm that would be inside a helmet moves out to its surface. The saved pose does not change.
   Anything else that touches the dressed figure (props) has to be worked out inside `body.fitted(() => ...)`.
 - Hair under a helmet is trimmed to the helmet's `rim`, or left out if the helmet `hides` it. It comes back when the helmet comes off.
-- The jacket's collar is left out over a hoodie: the hood lies over the jacket.
+- The collar of the jacket, the gilet and the coat is left out over a hoodie: the hood lies over it.
 - Check them with `BODY=Male node test/gear.mjs`: change of shape, what the floor takes off, and how deep hands and shoulders go in.
 - Baseball cap, beanie, cowboy hat, wizard hat, knight's helmet, chef's hat and glasses are in `src/skin2/gear-hats.js`. Glasses have a slot of their own (`eyes`), so they go with any hat. Free brims are 4.5 cm thick (`THICK`).
 - Sombrero, viking helmet, crown, propeller cap, saucepan and traffic cone are in `src/skin2/gear-hats-wild.js`, built with the shapes of `gear-hats.js`.
