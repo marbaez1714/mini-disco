@@ -137,8 +137,8 @@ export function hangSkirt(b, d, out, carry) {
   const thighs = ['l', 'r'].map((s) => [go(last['thigh_' + s], arr(H['thigh_' + s])), s === 'l' ? l : r]), outward = (i) => { const [A, d] = thighs[flesh.side[i]], q = sub(of(legSkin, i), A), h = dot(q, d); return unit(sub(q, d.map((x) => x * h))); }, skin = sorted(legSkin), all = flesh.t.length;
   if (much > 0) {
     const more = d.drape.under?.length ? LEGS : 0, caps = limb.map((c) => (more ? { ...c, r0: c.r0 + more, r1: c.r1 + more } : c)), Y = lay(cloth, { much, astride, loose, up, ground, z0, legs, caps, ends: ends.map((p) => p && go(home, p)), edge: top });
-    // a thigh folded up against the chest leaves no room to fall: that side goes along with it
-    const high = [l, r].map((v) => 0.85 * smooth(0.84, 0.9, v[1])), folded = high[0] || high[1]; if (folded) for (let v = N; v < Y.length; v++) Y[v] = mix(Y[v], X[v], lerp(high[1], high[0], left[v]));
+    // a thigh folded up against the chest leaves no room to fall, and hips tipped over it (a hero landing) would let the cloth slide off it: then it goes along with both thighs
+    const folded = 0.85 * smooth(0.72, 0.84, Math.max(l[1], r[1])); if (folded) for (let v = N; v < Y.length; v++) Y[v] = mix(Y[v], X[v], folded);
     const away = unfold(cloth, Y, astride); cover(cloth, Y, skin, folded || up[1] < 0.3 ? all : cloth.low, outward);      // upright, lifting it over the tops as well would open it in front
     const { rows, mid } = line(cloth, Y, away, { up, ground, places: [-6, -2, 2, 6, 10, 14].flatMap((y) => [-5, 0, 5].flatMap((z) => [0, -5, 5].map((x) => [x * CM, H.thigh_l.y - y * CM, z0 + z * CM]))) });
     I = I.map((row, k) => row.map((p, i) => mix(p, rows[k][i], much))); C = mix(C, mid, much); X = X.map((p, i) => mix(p, Y[i], much));

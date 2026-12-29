@@ -28,7 +28,7 @@ export function everyday({ loft, round, bar, tube }) {
   // --- the props ------------------------------------------------------------------------------------------------------------
   // Hammer: the face of its head towards +x, the claw towards -x.
   const hammer = [
-    loft([round(6, 1.15, -5.4), round(6, 1.6, -4.8), round(6, 1.25, -2.6), round(6, 1.25, 3), round(6, 1.2, 5), round(6, 1.2, 11.5)]),
+    loft([round(8, 1.15, -5.4), round(8, 1.6, -4.8), round(8, 1.25, -2.6), round(8, 1.25, 11.5)]),
     loft([end(-5.6, 1.1, 1.7, 9.1, 0.5), end(-3.6, 1.35, 1.8, 10.4, 0.6), end(-1.8, 1.8, 1.8, 10.8, 0.6), end(1.5, 1.8, 1.8, 10.8, 0.6), end(2.3, 1.4, 1.4, 10.8, 0.6), end(3, 2.2, 2.2, 10.8, 1.1), end(4.7, 2.2, 2.2, 10.8, 1.1), end(5.1, 1.8, 1.8, 10.8, 0.9)]),
   ];
 
@@ -48,9 +48,9 @@ export function everyday({ loft, round, bar, tube }) {
 
   // Torch: the light at the top.
   const torch = [
-    loft([round(8, 1.2, -6.4), round(8, 1.6, -5.9), round(8, 1.6, 4.6)]),
-    loft([round(8, 1.65, 4.2), round(8, 2.8, 6.8), round(8, 2.8, 9), round(8, 2.5, 9.3)]),
-    loft([round(8, 2.1, 8.6), round(8, 2.1, 9.8)]),
+    loft([round(12, 1.2, -6.4), round(12, 1.6, -5.9), round(12, 1.6, 4.6)]),
+    loft([round(12, 1.65, 4.2), round(12, 2.8, 6.8), round(12, 2.8, 9), round(12, 2.5, 9.3)]),
+    loft([round(12, 2.1, 8.6), round(12, 2.1, 9.8)]),
     loft([-1.1, 1.1].map((y) => [V(-0.75, y, -2.3), V(0.75, y, -2.3), V(0.75, y, -1), V(-0.75, y, -1)])),      // the switch, for the thumb
   ];
 
@@ -65,14 +65,15 @@ export function everyday({ loft, round, bar, tube }) {
   ];
 
   // Umbrella, rolled up: a hooked handle on the shaft of the walking stick. A short one is smaller in all its parts, or the cloth would fold up into its strap.
-  const star = (r, y, turn) => Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * 2 * Math.PI + turn, k = i % 2 ? 0.7 * r : r; return V(Math.cos(a) * k, y, Math.sin(a) * k); });
+  // The folds run straight down: twisted ones break up into splinters.
+  const star = (r, y) => Array.from({ length: 10 }, (_, i) => { const a = ((i + 0.5) / 10) * 2 * Math.PI, k = i % 2 ? 0.7 * r : r; return V(Math.cos(a) * k, y, Math.sin(a) * k); });
   const umbrella = ({ length: l }) => {
     const k = Math.min(1, l / 32), NECK = Math.min(-4, -9.2 * k);
     const mid = (NECK - l + 5 * k) / 2;
     return [
-      loft([round(10, 1.15, NECK + 0.6), star(3.1, NECK, 0), star(2.6, mid, 0.5), star(1.9, -l + 5.6 * k, 1), round(10, 1.15, -l + 4.6 * k)]),
+      loft([round(10, 1.15, NECK + 0.6), star(3.1, NECK), star(1.9, -l + 5.6 * k), round(10, 1.15, -l + 4.6 * k)]),
       bar([[0, NECK - 1], [0, -1.6], [1.6, 0], [8.7, 0], [10.3, -1.6], [10.3, -4.6]], 2.6, 2.6),
-      loft([star(2.95, mid + 1.2 * k, 0.42), star(2.85, mid - 1.2 * k, 0.58)]),
+      loft([round(10, 2.65, mid + 1.2 * k), round(10, 2.65, mid - 1.2 * k)]),
       loft([round(6, 1.2, -l), round(6, 1.2, -l + 6 * k)]),
     ];
   };

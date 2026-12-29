@@ -368,6 +368,7 @@ function tailor(b, g) {
       const under = (g.leg ? 1 : g.neck ? 0 : 0.15) * smooth(0.05, 0.5, -n[1]) * smooth(m.crotch + 6 * CM, m.crotch, p[1]);          // the underside of the crotch, which only trouser legs cover: a hem above it hangs straight past, that of a skirt or dress nearly so (quite straight, it slides off the raised knee of a hero landing)
       const off = (1 - smooth(0.2, 0.5, arm)) * (1 - under), y = Math.max(p[1], m.crotch + 1);
       push(0, m.z0, (dx, dz, r) => drape(m.trunk, y, g.neck ? m.chest : top, dx, dz, r, g.hang) + e, off);
+      if (hem === 'bottom') { const dx = p[0], dz = p[2] - m.z0, r = flat(dx, dz) || 1, by = ((q[0] * dz - (q[2] - m.z0) * dx) / r) * off; q[0] -= (dz / r) * by; q[2] += (dx / r) * by; }      // straight out: in the fold between the legs the skin faces sideways, and the hem would double back
       q[1] -= (g.drop ?? 0) * CM * under;
     }
     if (hem === 'neck') { const x = p[0], z = p[2] - H.neck_01.z, l = flat(x, z) || 1; q[0] += (x / l) * CM; q[2] += (z / l) * CM; }      // the collar stands off the neck
@@ -391,7 +392,8 @@ function tailor(b, g) {
 // shape: on a finely split copy the creases are eased out, hems along their own line only, so they stay straight and crisp.
 // Then the facets: the unsplit triangles are laid on that shape and tidied (see planes). Bare skin is not touched.
 const PASSES = 60, BLEND = 8;                // rounds of easing for the shape and for the skin weights
-const FACET = 3 * CM;                        // cloth points closer than this are merged where the cloth is nearly flat; bigger = fewer facets
+const FACET = 1.8 * CM;                        // cloth points closer than this are merged where the cloth is nearly flat; bigger = fewer facets
+const LEVEL = 10, ALIKE = 0.15, SHIFT = 0.45 * CM, FOLDED = 0.5;      // rounds of making planes of the facets, which count as alike (radians), how far a point may move for it, and when one by a hem counts as folded over (cosine)
 const PULL = 0.2;                            // sleeve points whose bone weights differ more than this are never merged: they part when the arm moves
 const THIN = 0.8 * CM;                       // easing never brings the cloth nearer to the skin than this
 const KEEP = 3, GIVEN = 12;                  // how many shapes of each garment are remembered; numbers per point before its weights: place, skin under it, corrective, mix, in an arm?, held?
@@ -562,7 +564,60 @@ function planes(Y, V, step, T) {
       }
     }
   }
+  level(Y, F, step, T, hem, hold, ends, out, P);
   return { Y, F, at: out, ends };
+}
+/** Makes planes of what is nearly one: facets that lie within a few degrees of each other turn the same way, so the light only breaks where the cloth
+ *  really bends. First which way each facet should face (like those next to it, the more so the closer they are already), then the points move to suit. */
+function level(Y, F, step, T, hem, hold, ends, at, P) {
+  const G = new Float64Array(T * 3), H = new Float64Array(T * 3), A = new Float64Array(T), live = [], beside = new Int32Array(T * 3).fill(-1), N = hem.length;
+  const facing = () => { for (const t of live) { const i = F[t * 3] * 3, j = F[t * 3 + 1] * 3, k = F[t * 3 + 2] * 3, ux = P[j] - P[i], uy = P[j + 1] - P[i + 1], uz = P[j + 2] - P[i + 2], wx = P[k] - P[i], wy = P[k + 1] - P[i + 1], wz = P[k + 2] - P[i + 2], x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx, l = size(x, y, z) || 1e-9; A[t] = l; G[t * 3] = x / l; G[t * 3 + 1] = y / l; G[t * 3 + 2] = z / l; } };
+  const seen = new Uint8Array(T); for (const t of at) if (t < T && !seen[t]) { seen[t] = 1; live.push(t); }
+  for (const t of live) for (let k = 0; k < 3; k++) { const a = F[t * 3 + k], c = F[t * 3 + (k + 1) % 3]; for (let e = ends[a]; e < ends[a + 1]; e++) { const u = at[e]; if (u !== t && u < T && (F[u * 3] === c || F[u * 3 + 1] === c || F[u * 3 + 2] === c)) beside[t * 3 + k] = u; } }
+  facing();
+  for (let n = 0; n < LEVEL; n++) {
+    for (const t of live) {
+      const o = t * 3; let x = G[o] * A[t], y = G[o + 1] * A[t], z = G[o + 2] * A[t];
+      for (let k = 0; k < 3; k++) { const u = beside[o + k]; if (u < 0) continue; const q = u * 3, off = 2 - 2 * (G[o] * G[q] + G[o + 1] * G[q + 1] + G[o + 2] * G[q + 2]), by = A[u] * Math.exp(-off / (ALIKE * ALIKE)); x += G[q] * by; y += G[q + 1] * by; z += G[q + 2] * by; }
+      const l = size(x, y, z) || 1; H[o] = x / l; H[o + 1] = y / l; H[o + 2] = z / l;
+    }
+    for (const t of live) { G[t * 3] = H[t * 3]; G[t * 3 + 1] = H[t * 3 + 1]; G[t * 3 + 2] = H[t * 3 + 2]; }
+  }
+  for (let n = 0; n < 3 * LEVEL; n++) for (let v = 0; v < N; v++) {
+    if (hem[v]) continue; let x = 0, y = 0, z = 0, m = 0; const o = v * 3;
+    for (let e = ends[v]; e < ends[v + 1]; e++) { const t = at[e]; if (t >= T) continue; const i = F[t * 3] * 3, j = F[t * 3 + 1] * 3, k = F[t * 3 + 2] * 3, q = t * 3, d = G[q] * ((P[i] + P[j] + P[k]) / 3 - P[o]) + G[q + 1] * ((P[i + 1] + P[j + 1] + P[k + 1]) / 3 - P[o + 1]) + G[q + 2] * ((P[i + 2] + P[j + 2] + P[k + 2]) / 3 - P[o + 2]); x += G[q] * d; y += G[q + 1] * d; z += G[q + 2] * d; m++; }
+    if (!m) continue; x = P[o] + x / m - Y[v * step]; y = P[o + 1] + y / m - Y[v * step + 1]; z = P[o + 2] + z / m - Y[v * step + 2]; const l = size(x, y, z), by = l > SHIFT ? SHIFT / l : 1;
+    P[o] = Y[v * step] + x * by; P[o + 1] = Y[v * step + 1] + y * by; P[o + 2] = Y[v * step + 2] + z * by;
+  }
+  // hems lose their wobble: in along the hem, then back out so that it stays as wide. Only those that run all the way round: a pocket or an open jacket has corners
+  const along = new Int32Array(N * 2).fill(-1), many = new Uint8Array(N), join = (a, c) => { if (many[a] < 2) along[a * 2 + many[a]] = c; many[a]++; };
+  for (const t of live) for (let k = 0; k < 3; k++) if (beside[t * 3 + k] < 0) { const a = F[t * 3 + k], c = F[t * 3 + (k + 1) % 3]; join(a, c); join(c, a); }
+  const line = [], walked = new Uint8Array(N), straight = (v) => {
+    if (many[v] !== 2) return false; const o = v * 3, a = along[v * 2] * 3, c = along[v * 2 + 1] * 3, ux = P[o] - P[a], uy = P[o + 1] - P[a + 1], uz = P[o + 2] - P[a + 2], wx = P[c] - P[o], wy = P[c + 1] - P[o + 1], wz = P[c + 2] - P[o + 2];
+    return ux * wx + uy * wy + uz * wz > 0.2 * size(ux, uy, uz) * size(wx, wy, wz);
+  };
+  for (let v = 0; v < N; v++) if (many[v] && !walked[v]) {
+    const loop = [v]; walked[v] = 1; for (let n = 0; n < loop.length; n++) for (let k = 0; k < Math.min(2, many[loop[n]]); k++) { const c = along[loop[n] * 2 + k]; if (!walked[c]) { walked[c] = 1; loop.push(c); } }
+    if (loop.every(straight)) line.push(...loop);
+  }
+  const to = new Float64Array(line.length * 3); for (let n = 0; n < 6; n++) {
+    line.forEach((v, i) => { for (let k = 0; k < 3; k++) to[i * 3 + k] = P[v * 3 + k] + ((P[along[v * 2] * 3 + k] + P[along[v * 2 + 1] * 3 + k]) / 2 - P[v * 3 + k]) * (n % 2 ? -0.52 : 0.5); });
+    line.forEach((v, i) => { for (let k = 0; k < 3; k++) P[v * 3 + k] = to[i * 3 + k]; });
+  }
+  // a point just under a hem may be folded over by then: it goes to the middle of those round it, further from the hem each time
+  for (let n = 0; n < 6; n++) {
+    facing();
+    for (let v = 0; v < N; v++) {
+      if (hem[v] || hold[v]) continue; const o = v * 3; let x = 0, y = 0, z = 0, by = false, least = 1;
+      for (let e = ends[v]; e < ends[v + 1]; e++) { const t = at[e]; if (t >= T) continue; for (let k = 0; k < 3; k++) by ||= hem[F[t * 3 + k]] > 0; x += G[t * 3] * A[t]; y += G[t * 3 + 1] * A[t]; z += G[t * 3 + 2] * A[t]; }
+      if (!by) continue; const l = size(x, y, z) || 1e-9;
+      for (let e = ends[v]; e < ends[v + 1]; e++) { const t = at[e] * 3; if (at[e] < T) least = Math.min(least, (G[t] * x + G[t + 1] * y + G[t + 2] * z) / l); }
+      if (least > FOLDED) continue; let m = 0; x = y = z = 0;
+      for (let e = ends[v]; e < ends[v + 1]; e++) { const t = at[e] * 3; if (at[e] < T) for (let k = 0; k < 3; k++) { const c = F[t + k] * 3; if (c === o) continue; const w = hem[F[t + k]] ? 1 / (1 + n) : 1; x += w * P[c]; y += w * P[c + 1]; z += w * P[c + 2]; m += w; } }
+      P[o] = x / m; P[o + 1] = y / m; P[o + 2] = z / m;
+    }
+  }
+  for (let v = 0; v < N; v++) for (let k = 0; k < 3; k++) Y[v * step + k] = P[v * 3 + k];
 }
 
 // --- dressing --------------------------------------------------------------------------------------------------------------

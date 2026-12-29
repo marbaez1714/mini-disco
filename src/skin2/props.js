@@ -58,7 +58,7 @@ const SIZE = 1;
 // Mug: 0 to TALL upright, its handle towards +x. Two fingers go through the handle: LOOP is the middle of its bar, between ARMS up and down.
 const TALL = 7.8, WIDE = 2.6, LOOP = WIDE + 2.95, ARMS = [1.3, 6.6], EAR = 1.5;
 const mug = [
-  loft([round(8, WIDE - 0.35, 0), round(8, WIDE, TALL), round(8, WIDE - 1.35, TALL), round(8, WIDE - 1.5, TALL - 1.8)]),
+  loft([round(12, WIDE - 0.35, 0), round(12, WIDE, TALL), round(12, WIDE - 1.35, TALL), round(12, WIDE - 1.5, TALL - 1.8)]),
   bar([[WIDE - 1, ARMS[1]], [LOOP, ARMS[1]], [LOOP, ARMS[0]], [WIDE - 1, ARMS[0]]], EAR, 1.7),
 ];
 /** By its handle, the first two fingers through it. */

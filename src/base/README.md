@@ -3,9 +3,10 @@
 ## Base bodies, modelled by hand (`bases/`)
 
 Male, female and heavyweight bodies, each placed point by point from the front and side references in `docs/refs/bases/`.
-All three are the same mesh (2,838 points, 5,672 triangles, same order), so they blend into each other and share one rig.
-948 of the points are placed by hand; `refine.py` cuts the edges between them until there are `TRIS` triangles (hands, feet, ears, nose and the
-fold between the legs stay as placed), so a coarser or finer body is one number: change it, then run `export.py` and `bake.py`.
+All three are the same mesh (2,711 points, 5,418 triangles, same order), so they blend into each other and share one rig.
+948 of the points are placed by hand; `refine.py` halves whole rows of the faces between them (hands, feet, ears, nose and the
+fold between the legs stay as placed), so the facets run in even bands along and round the body instead of a random scatter. It then evens the rows out and makes each
+four-sided face flat. A coarser or finer body is one number, `LEAST` (rows with edges longer than this, in cm, are halved): change it, then run `export.py` and `bake.py`.
 A-pose, facing -Y, feet on the floor, flat facets. Back views are not referenced: they were designed here.
 The woman's neck is 3 cm shorter than her reference: `NECK` in `female.py`. The head comes down whole and nothing below the neck changes; lower her height in `BODIES` by the same share (`build.py`). It is taken
 out after `refine.py` has cut the mesh, so the other bodies stay exactly as they are.
@@ -73,7 +74,7 @@ is the extra room for them); over a skirt or a dress there is no room for a seco
 The backpack and the coat's buttons are hard pieces, in `src/skin2/gear-packs.js`.
 
 Cloth has facets as big as the body's, but calmer: `soften()` eases the creases out on a finely split copy, then `planes()` lays the few big facets
-on that shape. Hems stay crisp and bare skin is not touched. Long sleeves run straight past the elbow (`straight()`). `PASSES` sets how calm the shape is, `FACET` how big the facets are at least.
+on that shape and `level()` turns neighbours that face nearly the same way into one plane, so that a facet is only seen where the cloth really bends. Hems that run all the way round are smoothed, and bare skin is not touched. Long sleeves run straight past the elbow (`straight()`). `PASSES` sets how calm the shape is, `FACET` how big the facets are at least, `LEVEL` and `ALIKE` how much is made flat.
 
 Past the knee or elbow (`leg` or `sleeve` over 1) a garment gets extra rules: trousers fall straight from the knee, the cloth follows the shin
 or forearm and not the foot or hand, and the rings of points round the joint are never merged or re-cut, so it bends like the body does.

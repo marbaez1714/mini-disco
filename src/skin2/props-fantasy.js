@@ -38,8 +38,8 @@ const box = (x, y0, y1, z) => loft([y0, y1].map((y) => [V(-x, y, -z), V(x, y, -z
 const sword = [
   loft([blade(3.3, 1.4, 6), blade(3.1, 1.4, 34), blade(1.1, 1, 40)]),
   box(7, 5, 7.8, 1.7),
-  turned(6, [[-5.4, 1.25], [5.6, 1.25]]),
-  turned(6, [[-8.6, 1.3], [-7, 2.3], [-4.8, 1.75]]),
+  turned(8, [[-5.4, 1.25], [5.6, 1.25]]),
+  turned(8, [[-8.6, 1.3], [-7, 2.3], [-4.8, 1.75]]),
 ];
 
 /** One half of the axe head, towards +x: narrow at the haft, a wide curved edge. */
@@ -49,18 +49,18 @@ function bit(s) {
   return loft([slice(-1, -1, 2.6, 1.6), slice(3.4, 3.4, 3, 1.6), slice(7.4, 9, 7.4, 1.35), slice(8.3, 10.4, 7.8, EDGE / 2)]);
 }
 const axe = [
-  turned(6, [[-13, 1.45], [27.5, 1.45]]),
+  turned(8, [[-13, 1.45], [27.5, 1.45]]),
   bit(1), bit(-1),
-  turned(6, [[17.6, 2.3], [26.4, 2.3]]),
+  turned(8, [[17.6, 2.3], [26.4, 2.3]]),
 ];
 
 // --- shield: a round board on a grip that goes round the hand ------------------------------------------------------------
 // y out of the front of the shield, x along the grip; the fist is at the origin and the back of the board at BACK.
 const BACK = 6.3, R = 13;      // room for the fist behind the board
 const shield = [
-  turned(10, [[BACK, R - 0.6], [BACK + 2.6, R]]),
-  turned(10, [[BACK + 1.6, R - 2.4], [BACK + 3.5, R - 2.7], [BACK + 4.3, 5]]),
-  turned(6, [[BACK + 3.4, 4], [BACK + 5.4, 3.5], [BACK + 6.6, 1.9]]),
+  turned(16, [[BACK, R - 0.6], [BACK + 2.6, R]]),
+  turned(16, [[BACK + 1.6, R - 2.4], [BACK + 3.5, R - 2.7], [BACK + 4.3, 5]]),
+  turned(12, [[BACK + 3.4, 4], [BACK + 5.4, 3.5], [BACK + 6.6, 1.9]]),
   bar([[-7.4, BACK + 1], [-6.4, 0], [6.4, 0], [7.4, BACK + 1]], 2.7),
 ];
 /** By its grip, the board facing `front`. */
@@ -70,7 +70,7 @@ const strapped = (front) => ({ palm }) => [0, 0.2, -0.2].map((d) => held(palm(1.
 const WOOD = 1.45, CLAW = [[-3.9, 10.2], [-5.2, 5], [0, 0.4], [5.2, 5], [3.9, 10.2]];
 /** `above`, `below`: how much of it there is on either side of the hand. */
 const staff = ({ above, below }) => [
-  turned(6, [[-below, WOOD], [above + 1, WOOD]]),
+  turned(8, [[-below, WOOD], [above + 1, WOOD]]),
   ...[bar(CLAW, 2.7), turned(6, [[0.3, 1.7], [4.4, 3.4], [8.6, 3.4], [13, 0.9]])].map((s) => moved(s, (p) => V(p.x, p.y + above, p.z))),
 ];
 
@@ -86,7 +86,7 @@ export const FANTASY = {
   shield: { label: 'Shield', solids: () => shield, room: 0.25, grips: {
     arm: { label: 'On the forearm', ways: strapped(OUT.clone().negate()), hold: { fingers: 'wrap', thumb: { line: [1, 0, 0] } } },
     front: { label: 'Out in front', ways: strapped(ALONG.clone()), hold: { fingers: 'wrap', thumb: 'lock' } },
-    push: { label: 'Pushing', ways: strapped(OUT.clone()), hold: { fingers: 'curl', thumb: 'meet' } },
+    push: { label: 'Pushing', ways: strapped(OUT.clone()), hold: { fingers: [14, 5, -5, -14].map((lean) => ({ as: 'curl', lean })), thumb: 'meet' } },
     rim: { label: 'By the rim', ways: pinch({ thick: -BACK, far: R - 0.6, y: OUT, x: ALONG, deep: 8, lift: -0.2, near: [0] }), hold: { fingers: [10, 3, -4, -12].map((lean) => ({ as: 'flat', lean })), thumb: 'meet' } },
   } },
   staff: { label: 'Wizard staff', upright: true, solids: staff, room: 0.2, grips: {

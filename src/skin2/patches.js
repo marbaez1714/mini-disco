@@ -29,6 +29,24 @@ function zip(A, B, at, face) {
   }
 }
 
+/** Lay each pair of facets along whichever diagonal bends the surface least, so that no dent is folded into it. `faces`: [a, b, c] each; changed in place. */
+function unfold(faces, at) {
+  const nrm = ([a, b, c]) => { const [p, q, r] = [at(a), at(b), at(c)], u = q.map((x, i) => x - p[i]), v = r.map((x, i) => x - p[i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1e-9; return { n: n.map((x) => x / l), l }; };
+  const angle = (f, g) => { const p = nrm(f).n, q = nrm(g).n; return Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2]))); }, thin = (f) => nrm(f).l / Math.max(...f.map((v, k) => dist(at(v), at(f[(k + 1) % 3]))));
+  for (let n = 0, go = true; go && n < 8; n++) {
+    go = false; const by = new Map(); faces.forEach((f, t) => f.forEach((v, k) => by.set(v + ',' + f[(k + 1) % 3], t)));
+    const dirty = new Set(), next = (x, y) => { const t = by.get(y + ',' + x); return t === undefined ? null : faces[t]; }, fold = (f, x, y) => { const g = next(x, y); return g ? angle(f, g) * dist(at(x), at(y)) : 0; };
+    for (const [key, t] of by) {
+      const [a, c] = key.split(',').map(Number), u = by.get(c + ',' + a); if (a > c || u === undefined) continue;
+      const f = faces[t], g = faces[u], p = f.find((v) => v !== a && v !== c), q = g.find((v) => v !== a && v !== c), all = [a, c, p, q]; if (all.some((v) => dirty.has(v)) || by.has(p + ',' + q) || by.has(q + ',' + p)) continue;
+      const A = [a, q, p], B = [q, c, p]; if (Math.min(thin(A), thin(B)) < Math.min(0.8 * CM, thin(f), thin(g)) || angle(A, B) > 1.4 || angle(A, f) > 1.2 || angle(B, g) > 1.2) continue;
+      const was = angle(f, g) * dist(at(a), at(c)) + fold(f, c, p) + fold(f, p, a) + fold(g, a, q) + fold(g, q, c), now = angle(A, B) * dist(at(p), at(q)) + fold(B, c, p) + fold(A, p, a) + fold(A, a, q) + fold(B, q, c);
+      if (now < was - 0.02) { faces[t] = A; faces[u] = B; for (const v of all) dirty.add(v); go = true; }
+    }
+  }
+  return faces;
+}
+
 // --- shoes ------------------------------------------------------------------------------------------------------------------
 // The outline of the shoe seen from above, from the toe round by the outside to the heel and back by the inside: [how far along
 // from heel to toe, how far out to the side of the foot]. The tip is over the big toe, the waist is narrow. Both sides have the
@@ -85,7 +103,7 @@ function shoe(b, g, { hem }) {
       const turn = (i) => { const [u, v] = f.from(at(i)); return Math.atan2(v - mid[1], u - mid[0]); }, dir = loop.reduce((t, a, i) => { let d = turn(loop[(i + 1) % loop.length]) - turn(a); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return t + d; }, 0);
       let L = [...loop]; if (dir < 0) L.reverse();
       const first = L.reduce((k, i, n) => (Math.abs(turn(i)) < Math.abs(turn(L[k])) ? n : k), 0); L = [...L.slice(first), ...L.slice(0, first)];
-      const tri = dir < 0 ? (a, c, d) => face(a, d, c) : face;
+      const upperFaces = [], tri = dir < 0 ? (a, c, d) => upperFaces.push([a, d, c]) : (a, c, d) => upperFaces.push([a, c, d]);
       /** One ring: `y` as heights from heel to toe, `off` how far it stands out from the foot. */
       const ring = (y, off, toe = off, plan = LAST) => plan.map(([u, v, up]) => {
         const U = lerp(f.u0 - off * CM, f.u1 + toe * CM, u), [lo, hi] = f.sides(Math.min(f.u1 - 0.12 * len, Math.max(f.u0 + 0.1 * len, U))), m = (lo + hi) / 2, h = (up ?? (typeof y === 'number' ? y : along(y, u))) * CM;
@@ -95,6 +113,8 @@ function shoe(b, g, { hem }) {
       if (!inside) rows.push(L.map((i) => { const p = at(i), dx = p[0] - cx, dz = p[2] - cz, l = Math.hypot(dx, dz); const q = [p[0] + (dx / l) * g.ease * CM, level(s, p[1]) + 0.3 * CM, p[2] + (dz / l) * g.ease * CM]; return add(q, { ...skinAt(p), s: q }); }));
       // a boot's shaft: rings round the shin, [height, how far it stands off the leg]
       for (const [h, off] of g.shaft ?? []) if (h * CM < top(s) - 2 * CM) rows.push(shin(b, s, h * CM, off * CM).map((p) => add(p, { ...skinAt(p), s: p })));
+      // the same down a bare leg (a suit that ends high up): rings in between, or the facets would be long splinters
+      if (!g.shaft && hem) for (let h = top(s) / CM - 6; h > 15; h -= 7) rows.push(shin(b, s, h * CM, g.ease * CM).map((p) => add(p, { ...skinAt(p), s: p })));
       // on top of the forefoot: the toe cap (T, A) is a low box, and the instep (C, B) rises behind it. Further back the rows run on in `upper`
       const upper = ring(g.upper, g.ease - 0.3, g.toe - 0.7), [T, C, A, A2, B, B2] = ring(0, g.ease - 0.3, g.toe - 0.7, [[0.93, -0.28, g.vamp[0]], [0.64, -0.12, g.vamp[2]], [0.77, 0.5, g.vamp[1]], [0.77, -0.66, g.vamp[1]], [0.5, 0.62, g.vamp[3]], [0.5, -0.66, g.vamp[3]]]);
       const cap = [T, T, A, A, B, ...upper.slice(5, 12), B2, A2, A2, T], instep = [C, C, C, C, B, ...upper.slice(5, 12), B2, C, C, C];
@@ -105,6 +125,7 @@ function shoe(b, g, { hem }) {
         else { const R = r.filter((x, i) => !i || (x !== r[i - 1] && x !== r[0])); zip([...up, up[0]], [...R, R[0]], at, rows.indexOf(r) > rows.indexOf(upper) + 1 ? tread : tri); }
         up = r;
       }
+      for (const f of unfold(upperFaces, at)) face(...f);
       for (let i = 0; i < n / 2; i++) { const a = up[i], c = up[i + 1], d = up[(n - i) % n], e = up[n - i - 1]; if (a !== d) tread(a, c, d); if (c !== e) tread(c, e, d); }      // the sole, flat
     },
   };
