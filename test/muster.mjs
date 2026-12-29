@@ -17,6 +17,9 @@ const refused = (app) => async (command, why) => {
   assert.equal(r.ok, false, `${JSON.stringify(command)} was not refused`); assert.equal(r.steps.length, 1, 'it went on after a mistake'); assert.match(r.steps[0].error, why); assert.deepEqual(after, before, `${JSON.stringify(command)} changed the figure`);
 };
 const bare = ({ do: _, ok, changed, ...rest }) => rest;
+const FIGURES = 'mini-muster-figures', put = (app, k, text) => app.evaluate(`localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(text)})`), at = (app, k) => app.evaluate(`localStorage.getItem(${JSON.stringify(k)})`);
+/** Leave no room for even one letter more in the browser's storage. */
+const fill = (app) => app.evaluate(`{ let s = ''; for (let n = 1 << 22; n >= 1; n /= 2) try { localStorage.setItem('filler', s + 'x'.repeat(n)); s += 'x'.repeat(n); } catch { /* half of it, then */ } }`);
 
 const PARTS = {
   async 'figure and clothes'(app) {
@@ -58,6 +61,19 @@ const PARTS = {
     await go('reset', { expect: { figures: [], wear: [], name: 'Figure' } }, { body: 'Heavy' }, { figure: bare(mine) }, { expect: { body: 'Male', name: 'First', wear: ['tshirt'], pose: 'walk' } }); assert.deepEqual(bare((await go('figure'))[0]), bare(mine)); await go('undo', { expect: { wear: [] } });
     await go({ figure: { wear: ['tshirt', 'trousers'], props: { l: 'mug' }, shape: { build: 110 }, pose: 'sit' } }, { expect: { undo: 0 + 1, wear: ['tshirt', 'trousers'], shape: { build: 110 }, pose: 'sit' } });
     await no({ figure: { pose: 'walk', shape: { build: 500 } } }, /from 80 to 130/); await no({ figure: { hat: 1 } }, /field of figure/);
+  },
+  async 'damaged and full storage'(app) {
+    const go = good(app), no = refused(app), notes = async (...c) => (await go(...c, 'state')).at(-1).notes;
+    // text that cannot be read is moved to a key of its own before anything is written there, each time to a new one, and the app says so once
+    await go({ save: 'One' }); const text = (await at(app, FIGURES)).slice(0, -30); await put(app, FIGURES, text); const [said, ...more] = await notes('reload'); assert.match(said, /saved figures couldn't be read/); assert.deepEqual(more, []);
+    await go({ save: 'Two' }, 'reload', { expect: { notes: [], figures: ['Two'] } }); assert.equal(await at(app, `${FIGURES}-damaged`), text); await put(app, FIGURES, '{"no":"list"}'); await go('reload', { save: 'Three' }); assert.equal(await at(app, `${FIGURES}-damaged`), text); assert.equal(await at(app, `${FIGURES}-damaged-2`), '{"no":"list"}');
+    for (const [k, bad] of [['mini-muster-skin-2-Male', '{"pose":{"root":[0,'], ['mini-muster-skin-2-Male', '{"pose":{"root":[0,50,0],"q":{"pelvis":"abcd"}}}'], ['mini-muster-skin-wear', '["tshirt'], ['mini-muster-skin-props', '{"l":']]) { await go('reset'); await put(app, k, bad); assert.match((await notes('reload')).join(), /^Part of the figure you were making couldn't be read[^,]*$/); assert.equal(await at(app, `${k}-damaged`), bad); }
+    // no room: one note however much is changed, none once there is room again, and then everything is kept after all
+    await go('reset', { add: 'tshirt' }); await fill(app); assert.match((await notes({ add: 'jacket' })).join(), /^This browser can't keep your changes[^,]*$/); assert.equal((await notes({ add: 'trousers' }, { hold: { r: 'mug' } }, { pose: 'walk' })).length, 1); await no('save', /storage is full/);
+    await app.evaluate(`localStorage.removeItem('filler')`); await go({ name: 'Kept' }, { expect: { notes: [] } }, 'reload', { expect: { name: 'Kept', wear: ['jacket', 'tshirt', 'trousers'], pose: 'walk', props: { r: 'mug:handle' } } });
+    // damaged, and no room to move it: it stays as it is, and nothing is saved over it
+    const long = `[${'y'.repeat(3e6)}`; await put(app, FIGURES, long); await fill(app); assert.match((await notes('reload'))[0], /saved figures couldn't be read/); await no('save', /storage is full/); assert.equal((await at(app, FIGURES)).length, long.length);
+    await app.evaluate(`localStorage.removeItem('filler')`); await go({ save: 'Four' }, { expect: { figures: ['Four'] } }); assert.equal((await at(app, `${FIGURES}-damaged`)).length, long.length);
   },
 };
 await Promise.all(Object.entries(PARTS).map(async ([what, test]) => {

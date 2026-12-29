@@ -40,21 +40,44 @@ let lib = own;      // the poses of the body in the proportions it has now: see 
 // each body keeps its own pose (the hip height differs)
 const KEY = 'mini-muster-skin-2-' + LOOK;
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
-const valid = (p) => p?.root?.length === 3 && body.names.every((n) => p.q?.[n]?.length === 4 && p.q[n].every(Number.isFinite));
-const saved = read(KEY);
+/** Notes about storage: each is said once, and stays on the stage until it is closed. */
+const told = el('div', { id: 'told', role: 'status' }), tellings = new Set();
+function tell(text) {
+  if (tellings.has(text)) return; tellings.add(text);
+  const x = el('button', { ariaLabel: 'Close', title: 'Close', innerHTML: icon('<path d="m6 6 12 12M18 6 6 18"/>') }), n = el('p', {}, text, x); x.onclick = () => n.remove(); told.append(n); return n;
+}
+const stuck = new Set();      // keys with damaged text that there was no room to move: nothing is written there
+/** As read, for what someone made. Text that cannot be read, or that `ok` turns down, is first moved to a key of its own (`-damaged`), so that nothing is ever written over it. */
+function recall(k, sorry, ok = () => true) {
+  let text = null; try { text = localStorage.getItem(k); } catch { /* turned off */ }
+  if (text === null) return null; try { const v = JSON.parse(text); if (v === null || ok(v)) return v; } catch { /* damaged */ }
+  let to = `${k}-damaged`; for (let i = 2; localStorage.getItem(to) !== null; i++) to = `${k}-damaged-${i}`;
+  const copy = () => localStorage.setItem(to, text), clear = () => localStorage.removeItem(k); stuck.delete(k);
+  try { copy(); clear(); } catch { clear(); try { copy(); } catch { localStorage.setItem(k, text); stuck.add(k); } }      // there may be no room for it twice
+  tell(`${sorry} The damaged data is still kept in this browser.`); return null;
+}
+const unwritten = new Map(); let full;      // what the browser refused to keep: tried again with every later change
+function write(k, v) {
+  unwritten.set(k, JSON.stringify(v));
+  for (const [k, text] of unwritten) if (!stuck.has(k)) try { localStorage.setItem(k, text); unwritten.delete(k); } catch { /* full, or turned off */ }
+  if (unwritten.size) full ??= tell("This browser can't keep your changes: its storage is full or turned off. They will be gone when you close this page."); if (full) full.hidden = !unwritten.size;
+}
+/** Can the figure take this pose? It may come from anywhere, so all of it is looked at. */
+const valid = (p) => Array.isArray(p?.root) && p.root.length === 3 && p.root.every((v) => Number.isFinite(v) && Math.abs(v) < 1000) && ['l', 'r'].every((s) => typeof (p.hands?.[s] ?? '') === 'string')
+  && body.names.every((n) => { const q = p.q?.[n]; return Array.isArray(q) && q.length === 4 && q.every(Number.isFinite) && Math.abs(Math.hypot(...q) - 1) < 0.1; });
+const PART = "Part of the figure you were making couldn't be read.", saved = recall(KEY, PART, (s) => valid(s.pose));
 let pose = valid(saved?.pose) ? saved.pose : copyPose(STAND), name = saved?.name || 'Figure';
 body.set(pose);
 if (saved?.shape) refit(saved.shape);
 // clothes: &wear=tshirt,shorts in the address, else the last choice; nothing to start with
 const WEAR_KEY = 'mini-muster-skin-wear', asked = new URLSearchParams(location.search).get('wear');
-body.wear(asked === null ? read(WEAR_KEY) : asked.split(',')); if (body.base !== plain) { rebuilt(); if (!valid(saved?.pose)) body.set(pose = copyPose(lib.stand)); }
+{ const last = recall(WEAR_KEY, PART); body.wear(asked === null ? last : asked.split(',')); } if (body.base !== plain) { rebuilt(); if (!valid(saved?.pose)) body.set(pose = copyPose(lib.stand)); }
 // a whole outfit (the hazmat suit) takes the place of all other clothes; what was worn before comes back when it is taken off
 const UNDER_KEY = 'mini-muster-skin-wear-under', outfitOn = () => body.wearing.some((x) => GARMENTS[x].slot === 'outfit');
-let under = tidy([read(UNDER_KEY) ?? []].flat());
+let under = tidy([recall(UNDER_KEY, PART) ?? []].flat());
 // props and how they are held: &props=mug:rim,stick in the address (left hand, right hand; either may be empty), else the last choice
 const PROPS_KEY = 'mini-muster-skin-props', askedProps = new URLSearchParams(location.search).get('props')?.split(',');
-let holding = tidyHold(askedProps ? { l: askedProps[0], r: askedProps[1] } : read(PROPS_KEY));
+const lastProps = recall(PROPS_KEY, PART); let holding = tidyHold(askedProps ? { l: askedProps[0], r: askedProps[1] } : lastProps);
 
 /** Other proportions for the body, and everything that was worked out on the old one. The poses are worked out as they are needed. */
 function refit(shape) {
@@ -474,8 +497,8 @@ addEventListener('pointerdown', (e) => { for (const { button, panel } of pops) i
 // Each one keeps its body, name, pose, clothes, props and a small picture, in this browser. Entries this version cannot read are
 // left alone in the list, not shown. `openId` is the one being worked on; it counts only while its own body is on the stand.
 const FIGS_KEY = 'mini-muster-figures', OPEN_KEY = 'mini-muster-figure-open';
-const stored = () => { const l = read(FIGS_KEY); return Array.isArray(l) ? l : []; };
-const readable = (f) => typeof f?.id === 'string' && typeof f.name === 'string' && Object.hasOwn(LOOKS, f.look) && valid(f.pose);
+const stored = () => recall(FIGS_KEY, "Your saved figures couldn't be read, so the list starts empty.", Array.isArray) ?? [];
+const readable = (f) => [f?.id, f?.name, f?.look].every((x) => typeof x === 'string') && Object.hasOwn(LOOKS, f.look) && valid(f.pose);
 let figs = stored().filter(readable), openId = read(OPEN_KEY), gone = null;
 const current = () => figs.find((f) => f.id === openId && f.look === LOOK);
 const setOpen = (id) => { openId = id; write(OPEN_KEY, id); };
@@ -488,7 +511,7 @@ const unsaved = () => { const n = nowFigure(); return !same({ ...n, name: BLANK.
 /** Change the stored list (read again first: another tab may have added to it). False, and nothing changed, if the browser refuses. */
 function keep(change) {
   const list = change(stored());
-  try { localStorage.setItem(FIGS_KEY, JSON.stringify(list)); } catch { figNote.textContent = "Couldn't save: this browser's storage is full or turned off."; figNote.hidden = false; figPop.open(true); return false; }
+  try { if (stuck.has(FIGS_KEY)) throw new Error('no room'); localStorage.setItem(FIGS_KEY, JSON.stringify(list)); } catch { figNote.textContent = "Couldn't save: this browser's storage is full or turned off."; figNote.hidden = false; figPop.open(true); return false; }
   figs = list.filter(readable); return true;
 }
 /** A picture of the figure as it stands, framed on everything it wears and holds. */
@@ -667,7 +690,7 @@ $('stage').append(el('div', { id: 'notes' }, propNote, $('hint'), $('chip')));
 const HINT_KEY = 'mini-muster-skin-hinted'; $('hint').textContent = 'Drag a dot to pose, the background to turn'; $('hint').hidden = !!read(HINT_KEY); $('hint').classList.remove('gone');
 function hinted() { if ($('hint').hidden) return; $('hint').hidden = true; write(HINT_KEY, 1); }
 { const t = read(TAB_KEY); openTab(Object.hasOwn(TABS, t) ? t : 'figure'); }
-drawFigures();
+$('notes').prepend(told); drawFigures();
 $('name').value = name;
 $('name').onchange = () => { name = $('name').value.trim() || name; $('name').value = name; store(); };
 $('undo').onclick = () => step(past, future, 'Undone');

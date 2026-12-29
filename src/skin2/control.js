@@ -103,7 +103,7 @@ export function control(app) {
   const eyeSlots = () => { const by = {}; for (const { slot, eye } of Object.values(EYE_WEAR)) (by[slot] ??= []).push(eye); return by; };
   const press = (b, what) => { if (b.disabled) fail(`${what} is not possible now`); b.click(); };
   const shown = (e) => e.checkVisibility({ visibilityProperty: true });
-  const notes = () => ['propNote', 'result', 'facts'].map((id) => $(id)).filter((n) => n && shown(n)).map((n) => n.textContent).filter(Boolean);
+  const notes = () => [...$('told').children, ...['propNote', 'result', 'facts'].map((id) => $(id))].filter((n) => n && shown(n)).map((n) => n.textContent).filter(Boolean);
   const ready = () => { if (app.busy) fail('Something is being dragged in the page right now'); };
   /** Only on the main screen, as the buttons for it are not there on the Export screen. */
   const main = () => { ready(); if (app.printing) fail('The Export screen is open: {"screen": "main"} first'); };
