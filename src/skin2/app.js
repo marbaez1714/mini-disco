@@ -8,10 +8,10 @@ import { solidify } from '../skin/mesh.js';
 import { Body, GLOW, LBS, LOOK, LOOK_KEY, LOOKS } from './body.js';
 import { GARMENTS, SLOTS, tidy } from './costumes.js';
 import { BONES_OF, grab, handleAt, HANDLES, noHandle, turnPart } from './drag.js';
+import { EYE_WEAR, randomEyes } from './eyes.js';
 import { handColour, PROP_COLOURS } from './colours.js';
 import { LEVELS, LIMB_WEAR, LIMBS, limbsOf, mirrored, withLimb } from './limbs.js';
 import { MODES } from './modes.js';
-import { noisy } from './noise.js';
 import { copyPose, likePose, mirror, Poser, samePose } from './pose.js';
 import { fitting, HANDS, heldAs, holdAll, PROPS, tidyHold, unwebbed, WEB } from './props.js';
 import { baked, land, library, libraryLater } from './retarget.js';
@@ -19,6 +19,7 @@ import { FIRST, FLOOR, Painter, STYLES } from './shaders.js';
 import { play, sound } from '../sound.js';
 import { sameShape, SHAPE, tidyShape } from './shape.js';
 import { drive, recipes } from './recipes.js';
+import { varied } from './vary.js';
 import css from './app.css';
 
 const $ = (id) => document.getElementById(id);
@@ -182,7 +183,7 @@ const past = [], future = [];
 const say = (t) => { $('live').textContent = t; };
 function buttons() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
 function store() { write(KEY, { pose, name, shape: body.shape }); syncFigures(); }
-/** The pose each version made by Noise is a version of: the next one starts from there too, so that a pose does not wander off click by click. */
+/** The pose each version made by Vary is a version of: the next one starts from there too, so that a pose does not wander off click by click. */
 const plainOf = new WeakMap();
 function show(p, plain) { pose = body.handed.lost ? grounded(p) : p; if (plain) plainOf.set(pose, plain); body.set(pose);      // without a leg it stands on what is left
   glow(); markPoses(); store(); }
@@ -200,10 +201,10 @@ function step(from, to, word) {
   to.push({ ...was, fig: s.fig && { name, id: openId } }); if (s.fig) { name = s.fig.name; $('name').value = name; setOpen(s.fig.id); }
   under = s.under; write(UNDER_KEY, under); setShape(s.shape); if (s.wear.join() !== was.wear.join()) wear(s.wear); hold(s.props); show(s.pose); buttons(); say(word);
 }
-/** Another version of the pose, as noise.js makes them. What the hands hold is not put through the body, unless it was already. */
-function noise() {
+/** Another version of the pose, as vary.js makes them. What the hands hold is not put through the body, unless it was already. */
+function vary() {
   if (drag || shaping) return; const plain = plainOf.get(pose) ?? pose, crowded = () => { holdAll(body, holding, true); return { ...body.crowded }; }; body.set(plain); const was = crowded();
-  const to = noisy(poser, plain, { clear: () => { const now = crowded(); return Object.keys(HANDS).every((s) => was[s] || !now[s]); } }); body.set(pose); propsStale = true;
+  const to = varied(poser, plain, { clear: () => { const now = crowded(); return Object.keys(HANDS).every((s) => was[s] || !now[s]); } }); body.set(pose); propsStale = true;
   change(() => show(to, plain)); say('Another version of the pose');
 }
 /** Nobody sinks through the floor or floats above it. */
@@ -348,12 +349,12 @@ const tall = () => Math.max(1, body.data.marks.head_top.y / 98.6);
 function framed(act) { const k = tall(); act(); goal.dist *= tall() / k; goal.y = 46 * tall(); }
 function syncShape() { for (const id in SHAPE) slid(id, body.shape[id] ?? 100); shapeReset.hidden = !Object.keys(body.shape).length; }
 // clothes: each button puts a garment on or takes it off
-const wearButtons = Object.keys(GARMENTS).filter((id) => !LIMB_WEAR[id]).map((id) => {
+const wearButtons = Object.keys(GARMENTS).filter((id) => !LIMB_WEAR[id] && !EYE_WEAR[id]).map((id) => {
   const b = tile(GARMENTS[id].label, 'wear-' + id); b.garment = id;
   b.onclick = () => { const was = body.wearing.includes(id); change(() => dressUp(clothesWith(id), id)); if (MODES[id]?.boop && !was) return honk(true); sayWorn(); };
   return b;
 });
-const sayWorn = () => say(new Intl.ListFormat('en-GB').format(body.wearing.filter((x) => !LIMB_WEAR[x]).map((x) => GARMENTS[x].label)) || 'No clothes');
+const sayWorn = () => say(new Intl.ListFormat('en-GB').format(body.wearing.filter((x) => !LIMB_WEAR[x] && !EYE_WEAR[x]).map((x) => GARMENTS[x].label)) || 'No clothes');
 /** A heading with the garments of one slot, or a few, under it, and a way to take off what is worn of them. */
 const wearRows = [];
 function wearRow(label, slots, ...extra) {
@@ -379,6 +380,7 @@ function markWear() {
   }
   wearGroups?.mark((slots) => slots.some((s) => body.wearing.some((x) => GARMENTS[x].slot === s)));
   const has = limbsOf(body.wearing); limbBox.hidden = !mode?.limbs; for (const b of limbButtons) press(b, has[b.limb] === b.level);
+  eyeButton.hidden = !mode?.gaze;
 }
 let wearGroups = null;
 // limbs (limbs.js): for a mode that can do without them, how much there is of each
@@ -390,6 +392,9 @@ const limbButtons = Object.keys(LIMBS).flatMap((slot) => Object.keys(LEVELS).map
   return b;
 }));
 const limbBox = el('div', { className: 'limbs', hidden: true }, ...Object.entries(LIMBS).flatMap(([slot, label]) => [el('span', { textContent: label }), el('div', { className: 'switch', role: 'group', ariaLabel: label }, ...limbButtons.filter((b) => b.limb === slot))]));
+// eyes (eyes.js): for a mascot, other ones with every click. It stands next to Vary while such a costume is on
+const eyeButton = el('button', { id: 'eyes', title: 'Other eyes for this costume', hidden: true, innerHTML: `${icon('<circle cx="7" cy="12" r="4.6"/><circle cx="17" cy="12" r="4.6"/><circle cx="8.3" cy="10.6" r="1.1" fill="currentColor"/><circle cx="16" cy="13.6" r="1.1" fill="currentColor"/>')}<span>Eyes</span>` });
+eyeButton.onclick = () => { if (drag || shaping) return; change(() => dressUp(randomEyes(body.wearing))); say('Other eyes'); };
 // --- modes (modes.js): squeeze the nose and it honks ---------------------------------------------------------------
 /** Put these clothes on. Switching a mode (`id`) on from one of our own poses strikes that mode's pose; a pose made by hand is left alone. */
 function dressUp(ids, id) {
@@ -556,9 +561,9 @@ function randomClothes() {
   const on = Object.fromEntries(Object.entries(ODDS).filter(([, odds]) => Math.random() < odds).map(([slot]) => [slot, any(inSlot(slot))]));
   for (const id of Object.values(on)) delete on[GARMENTS[id].also];      // a dress is top and bottom in one
   let ids = Object.values(on); if (MODES[on.mode]?.limbs) { const one = any(Object.keys(LIMBS)); for (const slot in LIMBS) ids = withLimb(ids, slot, slot === one || Math.random() < 0.2 ? any(['half', 'none']) : 'whole'); }
-  return ids;
+  return MODES[on.mode]?.gaze ? randomEyes(ids) : ids;
 }
-/** Another random figure on the same body: a version of some other pose (noise.js), clothes and props, as one step. A saved figure is left as it was saved. */
+/** Another random figure on the same body: a version of some other pose (vary.js), clothes and props, as one step. A saved figure is left as it was saved. */
 function shuffle() {
   if (drag) return; const old = plainOf.get(pose) ?? pose, p = any(lib.list.filter((x) => !known(x) || !isPose(x.pose, old))), fig = current() && { name, id: openId };
   select(null);
@@ -566,7 +571,7 @@ function shuffle() {
     if (fig) { setOpen(null); name = freeName(BLANK.name); $('name').value = name; }
     const w = randomClothes(); if (tidy(w).some((x) => GARMENTS[x].slot === 'outfit')) { under = []; write(UNDER_KEY, under); }
     wear(w); show(copyPose(lib.list.find((x) => x.id === p.id).pose));      // of the body it is now: a mode may bring a build of its own
-    const plain = pose; show(noisy(poser, plain), plain);
+    const plain = pose; show(varied(poser, plain), plain);
     const want = {}, ids = Object.keys(PROPS);
     for (const s in HANDS) { want[s] = ''; if (Math.random() < PROP_ODDS) for (let n = 0; n < 3 && !want[s]; n++) { const id = any(ids), way = any(fitting(body, s, id)); if (way) want[s] = `${id}:${way}`; } }      // in a grip that has room in this pose
     hold(want);
@@ -646,7 +651,7 @@ $('body').replaceChildren(...Object.values(panes));
 const helpButton = el('button', { id: 'help', title: 'How it works', ariaLabel: 'How it works', textContent: '?' }), helpPanel = el('div', { id: 'helpPanel', className: 'pop', role: 'dialog', ariaLabel: 'How it works' }, el('dl', {}, ...[
   ['White dots', 'Drag one to move a hand, a foot, the head or the hips.'], ['Gold dots', 'Drag one to swing an elbow or a knee.'],
   ['Click a body part', 'It gets a ring. Drag the gold knob on the ring to turn the part. Look from another side to turn it another way.'],
-  ['The background', 'Drag it to look round the figure. Scroll or pinch to zoom.'], ['Noise', 'Changes the pose a little: another lean, look, stance and arms. Each click gives a new version of the same pose.'], ['Undo', 'Ctrl+Z takes back anything, also Shuffle.'],
+  ['The background', 'Drag it to look round the figure. Scroll or pinch to zoom.'], ['Vary', 'Holds the pose differently: another lean, look, stance and arms. Each click gives a new version of the same pose.'], ['Eyes', 'Shows while a mascot costume with goofy eyes is on. Each click gives it other ones.'], ['Undo', 'Ctrl+Z takes back anything, also Shuffle.'],
 ].flatMap(([t, d]) => [el('dt', { textContent: t }), el('dd', { textContent: d })])));
 popUp(helpButton, helpPanel);
 $('title').querySelector('label').innerHTML = `${icon('<path d="M4.5 19.5 5.6 15 16 4.6l3.4 3.4L9 18.4ZM14 6.6l3.4 3.4"/>')}<span>Name</span>`;
@@ -654,7 +659,7 @@ $('title').replaceChildren(el('div', { id: 'named' }, $('name'), $('title').quer
 $('tools').append(lookButton, helpButton); $('tools').after(lookMenu, helpPanel, $('front'));
 $('front').innerHTML = `${icon('<path d="M4 12a8 8 0 1 0 2.6-5.9M6.8 2.6v3.8h3.8"/>')}<span>Front view</span>`; $('front').removeAttribute('aria-label');
 $('stand').innerHTML = `${icon('<circle cx="12" cy="4.8" r="2.3"/><path d="M12 9v6M7 10l5-1 5 1M12 15l-2.5 6M12 15l2.5 6"/>')}<span>Stand up</span>`; $('flip').innerHTML = `${icon('<path d="M12 3v18M9 7l-5.5 10H9ZM15 7l5.5 10H15Z"/>')}<span>Mirror</span>`;
-const noiseButton = el('button', { id: 'noise', title: 'Another version of this pose', innerHTML: `${icon('<path d="M2.5 12h3l2-4.5 3 10.5 3.5-13 3 10 1.5-3h3"/>')}<span>Noise</span>` }); noiseButton.onclick = noise; $('surprise').after(noiseButton);
+const varyButton = el('button', { id: 'vary', title: 'Another version of this pose', innerHTML: `${icon('<circle cx="12" cy="4.8" r="2.3"/><path d="M12 9v6M8.5 11 12 9.6l3.5 1.4M12 15l-2.5 6M12 15l2.5 6M4.8 8c-1.5 2.5-1.5 5.5 0 8M19.2 8c1.5 2.5 1.5 5.5 0 8"/>')}<span>Vary</span>` }); varyButton.onclick = vary; $('surprise').after(varyButton, eyeButton);
 $('chip').replaceChildren(partName, el('span', { textContent: 'Drag the gold knob to turn it' }), partDone);
 $('stage').append(el('div', { id: 'notes' }, propNote, $('hint'), $('chip')));
 // the hint stays until the first drag, and does not come back after that
@@ -678,7 +683,7 @@ addEventListener('keydown', (e) => {
 });
 
 // --- export -----------------------------------------------------------------------------------------------------------
-let maker, built, made, printing = false;
+let maker, built, made, printing = false, lookBefore;
 const loadMaker = () => (maker ??= (async () => {
   try { const m = await manifold({ wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength), locateFile: () => 'inline' }); m.setup(); return m; } catch (e) { console.warn('Solid maker unavailable', e); return null; }
 })());
@@ -701,12 +706,12 @@ async function makeStl() {
 const slug = (s) => s.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'figure';
 for (const id of ['sizes', 'mounts']) $(id).closest('fieldset').hidden = true;     // the classic app's choices
 function openPrint() {
-  cancelDrag(); closePops(); select(null); printing = true; bench.visible = false;     // the stand is only for show: it is not in the file
+  cancelDrag(); closePops(); select(null); if (!printing) lookBefore = painter.id; printing = true; bench.visible = false; useLook('unpainted');     // neither the stand nor the colours are in the file
   for (const id of ['make', 'actions', 'tools']) $(id).hidden = true;
   $('print').hidden = false; document.body.classList.add('printing'); $('file').value = slug(name); $('true').hidden = true; build();
 }
 function closePrint() {
-  printing = false; bench.visible = true;
+  printing = false; bench.visible = true; useLook(lookBefore);
   for (const id of ['make', 'actions', 'tools']) $(id).hidden = false;
   $('print').hidden = true; document.body.classList.remove('printing');
 }

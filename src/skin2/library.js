@@ -77,10 +77,10 @@ const BASIC = [
   }],
   ['ninja', 'Ninja run', (k) => k.trunk({ pelvis: [38, 0, 0], spine: [16, 0, 0], look: [10, 0, 0] }).hands({ l: 'flat', r: 'flat' })
     .feet({ r: { x: 4, z: -22, turn: 2, pitch: 52 }, at: [0, 0] }).kick('l', [0.05, -0.35, 0.94], [0, -0.85, -0.5], { toe: 10 })
-    .hand('l', [0.26, 0.1, -0.95], [-0.3, 1, 0], { elbow: [1, 0, 0] }).hand('r', [0.26, 0.1, -0.95], [-0.3, 1, 0], { elbow: [1, 0, 0] })],
+    .hand('l', [0.26, 0.1, -0.95], [-0.5, 1, 0], { elbow: [1, 0.8, 0] }).hand('r', [0.26, 0.1, -0.95], [-0.5, 1, 0], { elbow: [1, 0.8, 0] })],
   ['bow', 'Bowing', (k) => k.trunk({ pelvis: [34, 0, 0], spine: [22, 0, 0], look: [52, 0, 0] }).hands({ l: 'flat', r: 'flat' })
     .feet({ l: { x: 5, z: 6, turn: 8 }, r: { x: 6, z: -5, turn: 24 }, at: [0, -5] })
-    .touch('r', 'spine_02', k.in('spine_02', 1), [0, 0, 1], [-1, 0.1, 0], { elbow: [1, -0.4, 0.2] }).hand('l', [0.72, 0.1, -0.62], PALM.back, { elbow: [0, 0, -1] })],
+    .touch('r', 'spine_02', k.in('spine_02', 1), [0, 0, 1], [-1, 0.1, 0], { elbow: [1, -0.4, 0.2] }).hand('l', [0.72, 0.1, -0.62], PALM.back, { elbow: [0, 0.6, -1] })],
 ];
 
 /** The silly ones. */
@@ -100,14 +100,14 @@ const FUN = [
   ['hero', 'Hero landing', (k) => {
     k.trunk({ pelvis: [54, 0, 10], spine: [22, 10, 10], look: [8, 0, 0] }).hands({ l: 'flat', r: 'flat' }).kick('l', [0.3, -0.46, 0.84], [0.05, -0.14, -1], { toe: 40 }).sit('calf_l', 'foot_l').foot('r', { x: 18, z: 9, turn: 40, knee: [1, 0.6, 0.8] });
     k.lean('r', [-0.35, 0, 1], { straight: 0.92, fingers: [-0.4, 0, 1], elbow: [1, 0.2, 0] });
-    k.hand('l', [0.7, 0.42, -0.5], PALM.back, { elbow: [0, 0, -1] });
+    k.hand('l', [0.7, 0.42, -0.5], PALM.back, { elbow: [0, 0.6, -1] });
   }],
   ['surf', 'Surfing', (k) => k.trunk({ pelvis: [14, -48, 0], spine: [12, -10, 0], look: [4, 8, 0] }).hands({ l: 'flat', r: 'flat' })
     .feet({ l: { x: 19, z: 0, turn: -30 }, r: { x: 15, z: -3, turn: 44 }, drop: 7 })
     .hand('l', [0.88, 0.22, 0.2], PALM.down).hand('r', [0.78, 0.4, -0.3], PALM.down)],
   ['guitar', 'Air guitar', (k) => {
     k.trunk({ pelvis: [-14, 0, 0], spine: [-14, 0, 6], look: [-32, 14, 0] }).feet({ l: { x: 13, z: 6, turn: 26 }, r: { x: 12, z: -4, turn: 26 }, at: [0, 3], drop: 5 })
-      .bendArm('l', [0.62, -0.62, 0.48], [0.45, 0.55, 0.7], PALM.back, [-0.1, 0.8, 0.2]).touch('r', 'pelvis', k.in('pelvis', 6), [0.25, 0, 1], [-0.75, -0.65, 0], { gap: 2.2, elbow: [1, -0.1, -0.2] });
+      .bendArm('l', [0.62, -0.62, 0.48], [0.45, 0.55, 0.7], [-0.75, 0.1, -0.65], [-0.1, 0.8, 0.2]).touch('r', 'pelvis', k.in('pelvis', 6), [0.25, 0, 1], [-0.75, -0.65, 0], { gap: 2.2, elbow: [1, -0.1, -0.2] });
   }],
   ['chicken', 'Chicken dance', (k) => {
     k.trunk({ pelvis: [16, 0, 0], spine: [8, 0, 0], look: [-4, 0, 0] }).feet({ l: { x: 8, z: 0, turn: 34 }, r: { x: 8, z: 0, turn: 34 }, drop: 6 });
@@ -124,7 +124,7 @@ const FUN = [
       k.kick(s, [0.82, 0, 0.62], [-0.9, up, f], { toe: 30, knee: [1, 0, 0] }); return k.lowest('foot_' + s, 'calf_' + s) - k.lowest('pelvis', 'thigh_' + s) - 0.1;
     });
     k.sit('pelvis', 'thigh_l', 'thigh_r');
-    for (const s of 'lr') k.place(s, k.body.at('calf_' + s).lerp(k.body.at('thigh_' + s), 0.18).add(V(0, 5 * k.u, 0)), { palm: PALM.up, fingers: [0.5, 0, 0.8], elbow: [0.6, -0.4, -0.7], part: 'wrist' });
+    for (const s of 'lr') k.place(s, k.body.at('calf_' + s).lerp(k.body.at('thigh_' + s), 0.18).add(V(0, 5 * k.u, 0)), { palm: [-0.3, 1, 0], fingers: [0.5, 0, 0.8], elbow: [0.05, -1, 0.1], part: 'wrist' });
   }],
   ['ballet', 'Ballerina', (k) => k.trunk({ spine: [-3, 0, 0], look: [-4, 16, 0] })
     .feet({ l: { x: 1.5, z: 0, turn: 22, pitch: 58 }, at: [0, 0], straight: 0.998 }).kick('r', [0.86, -0.42, 0.3], [-0.88, -0.62, -0.02], { toe: 62, knee: [1, 0, 0] })
@@ -157,7 +157,7 @@ const FUN = [
   ['lounge', 'Lounging', (k) => {
     k.trunk({ pelvis: [0, 0, 90], spine: [0, 0, -34], look: [0, 0, 24] }).kick('r', [-1, 0, 0.12], [-1, -0.05, -0.1], { toe: 40 });
     k.fit(0.1, 1.4, (up) => { k.kick('l', [0.72, up, 0.35], [0.3, -1, 0.1], { toe: 20 }); return k.lowest('foot_l') - k.lowest('pelvis', 'thigh_r', 'calf_r', 'foot_r'); });      // that foot on the floor too
-    k.touch('r', 'head', k.in('head', 3.5), [1, 0, 0], [0.1, 1, -0.35], { elbow: [0.1, -1, 0.1] }).onKnee('l', -16, { gap: 0.3, dir: [0, -0.6, 1], elbow: [-0.3, 1, 0.2] });
+    k.touch('r', 'head', k.in('head', 3.5), [1, 0, 0], [0.1, 1, -0.35], { elbow: [0.1, -1, 0.1] }).onKnee('l', -16, { gap: 0.3, dir: [0, -0.6, 1], elbow: [0, 0.3, -1] });
   }],
 ];
 

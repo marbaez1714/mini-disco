@@ -156,8 +156,8 @@ i.clowning{width:9px;height:13px;border-radius:2px;background:var(--c);animation
  #figures .picks{grid-template-columns:repeat(4,1fr)}
  .app #actions{left:10px;right:auto;bottom:10px;gap:6px}
  .app #actions button{height:44px}
- .app #actions #stand,.app #actions #flip{width:46px;padding:0}
- .app #actions #stand span,.app #actions #flip span{display:none}
+ .app #actions #stand,.app #actions #flip,.app #actions #eyes{width:46px;padding:0}
+ .app #actions #stand span,.app #actions #flip span,.app #actions #eyes span{display:none}
  .app #actions #surprise{font-size:17px;padding:0 14px}
  #notes{bottom:64px}
  .app #foot .big{position:fixed;right:10px;top:auto;bottom:calc(clamp(290px,45dvh,440px) + 10px);width:auto;padding:0 16px;height:44px;font-size:17px;box-shadow:none}
@@ -173,13 +173,25 @@ i.clowning{width:9px;height:13px;border-radius:2px;background:var(--c);animation
  .pick{font-size:14px;padding:3px 2px 6px}
  .slide input{height:38px}
 }
+@media(max-width:510px){      /* with a fifth button none of them has room for a word */
+ .app #actions:has(#eyes:not([hidden])) #surprise,.app #actions:has(#eyes:not([hidden])) #vary{width:46px;padding:0;gap:0;font-size:0}
+ .app #actions:has(#eyes:not([hidden])) #vary span{display:none}
+}
 @media(max-width:440px){      /* next to Export there is room for one word */
  .app #actions #surprise{width:46px;padding:0;gap:0;font-size:0}
- .app #actions #noise{padding:0 9px;gap:5px}
+ .app #actions #vary{padding:0 9px;gap:5px}
+ .app #actions:has(#eyes:not([hidden])){gap:4px}
+ .app #actions:has(#eyes:not([hidden])) button,.app #actions:has(#eyes:not([hidden])) #surprise,.app #actions:has(#eyes:not([hidden])) #vary{width:40px;padding:0}
 }
 @media(max-width:374px){
- .app #actions #noise{width:46px;padding:0}
- .app #actions #noise span{display:none}
+ .app #actions #vary{width:46px;padding:0}
+ .app #actions #vary span{display:none}
+ .app #actions:has(#eyes:not([hidden])){gap:3px}
+ .app #actions:has(#eyes:not([hidden])) button,.app #actions:has(#eyes:not([hidden])) #surprise,.app #actions:has(#eyes:not([hidden])) #vary{width:36px}
+}
+@media(min-width:821px) and (max-width:980px){      /* five buttons beside the panel: the outer two do without their words */
+ .app #actions:has(#eyes:not([hidden])) #stand,.app #actions:has(#eyes:not([hidden])) #flip{width:46px;padding:0}
+ .app #actions:has(#eyes:not([hidden])) #stand span,.app #actions:has(#eyes:not([hidden])) #flip span{display:none}
 }
 @media(min-width:821px){      /* while a part is selected its label takes the place of the buttons, so that it does not cover the feet */
  #notes:has(#chip:not([hidden])){bottom:20px}

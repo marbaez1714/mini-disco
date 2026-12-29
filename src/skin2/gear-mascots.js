@@ -1,19 +1,20 @@
 // Animal suits and food: shark, chicken, frog, hot dog and the inflatable T. rex. Modes like the bear (gear-mascot.js), made with mode-kit.js; what
 // each field of a mode does is at the top of modes.js.
+import { eyes } from './eyes.js';
 import { FOAM, RAD, bigHead, both, dome, egg, fin, leaned, lerp, loft, onFeet, onHead, pad, rope, snout, spike, stack, toe, trunk, twice } from './mode-kit.js';
 
 const DARK = '#2b2f35', EYE = '#fbf7ef', TUFT = { neck: true, sleeve: 1.98, leg: 1.92, ease: 3.4, hang: 0.85, legHang: 0.7, flare: 1, drop: 4 };
 const FEET = { patch: 'shoe', top: 11.5, ease: 3, toe: 3, upper: [[0, 9], [0.3, 8.8], [0.54, 8], [0.72, 7], [1, 6]], vamp: [7, 7.6, 9.4, 9.8], spring: 0, arch: 0.6, sole: 2.4, welt: 0.4 };
 const BELLY = { top: 34, bottom: -1, ease: 4.6, hang: 1, over: 1.6, panel: [[-1, 6], [5, 9.5], [16, 11], [27, 8.5], [34, 5]], bare: 'top' };
-const suited = { slot: 'mode', hides: ['feet', 'hair', 'beard'], eyes: { up: 1.6 } };
+const suited = { slot: 'mode', gaze: true, hides: ['feet', 'hair', 'beard'], eyes: { up: 1.6 } };
 
 // --- shark ----------------------------------------------------------------------------------------------------------------------------
-const sharkHead = bigHead(1.9, [
+const sharkHead = bigHead(1.9, ({ gaze }) => [
   dome([[-11.6, 5, 5, 5], [-10, 8, 9, 8], [-5, 9, 11.4, 10.8], [1, 11, 11.8, 11.8], [7, 11, 10.4, 11], [11.4, 8.4, 7, 8.4], [14, 3, 2.6, 3]]),
   snout([[3, 3, 11, 9.4], [10, 3.6, 10.4, 8], [17, 5.2, 7.6, 5.6], [23, 7, 4.4, 3.4], [25.4, 7.8, 2, 1.6]], 12),      // the snout, turned up
   snout([[2, -8.4, 9, 4], [9, -8.8, 7.6, 3.4], [15, -8.2, 4.4, 2.2]]), snout([[3, -4.4, 9.2, 4.4], [11, -4, 8, 4], [16.4, -2.6, 5, 2.8]]),      // the jaw, and the dark between the two
   ...[-62, -40, -20, 0, 20, 40, 62].map((d) => { const x = Math.sin(d * RAD) * 8.4, z = 3.4 + Math.cos(d * RAD) * 14; return spike([x, -0.6, z - 1], [x * 0.94, -6, z - 0.6], 2, 4); }),
-  ...both(egg([9.4, 5.6, 8.6], [2.6, 3.4, 3.4])), ...both(egg([10.9, 5.9, 10.6], [1.4, 1.7, 1.7], 8)),
+  ...eyes({ at: [9.4, 5.6, 8.6], size: [2.6, 3.4, 3.4], pupil: [1.4, 1.7, 1.7], out: [0.7, 0.1, 0.7], looks: [[10.9, 5.9, 10.6], [-10.9, 5.9, 10.6]] }, gaze),
 ]);
 const FIN = [[0, 0], [2, 8], [-3, 17], [-10, 22], [-12.5, 21], [-11, 12], [-12, 0]];
 const sharkFins = (b) => { const T = trunk(b), { back } = T.bulk(18, 40); return T.put([fin(FIN.map(([z, y]) => [z * 1.7 - back + 5, 13 + y * 1.6]), 3.4)], { spine_02: 0.5, spine_03: 0.5 }, { lump: FOAM, least: 3 }); };
@@ -21,12 +22,12 @@ const sharkTail = (b) => { const T = trunk(b), { back } = T.bulk(-4, 8), z = -ba
 const plainFeet = onFeet(() => [pad([[-10, 5.4, 8], [-7, 8, 11.6], [-1, 9.8, 12.6], [6, 9.4, 10.6], [11, 6.6, 6.8]])]);
 
 // --- chicken --------------------------------------------------------------------------------------------------------------------------
-const chickenHead = bigHead(1.8, [
+const chickenHead = bigHead(1.8, ({ gaze }) => [
   dome([[-12, 6, 6.4, 6], [-10.6, 9, 9.6, 8.8], [-5, 11.4, 11.8, 10.8], [1, 12, 11.8, 11.4], [7, 11.4, 10.4, 10.6], [11.4, 8.6, 7.6, 8.2], [14, 3.4, 3, 3.4]]),
   egg([0, 15.4, 5.4], [2, 4, 4], 8), egg([0, 17.4, 0], [2.1, 5.2, 4.4], 8), egg([0, 15.6, -5.6], [2, 4.4, 4], 8),                                 // the comb
   snout([[9, -1, 5.4, 3.4], [14, -1.4, 4, 2.7], [19, -2.8, 1.2, 1]], 8), snout([[9, -4.8, 4.4, 2.2], [13, -5.4, 3, 1.6], [16, -6.2, 1.2, 0.9]], 8),      // the beak, open
   ...both(egg([2.4, -9.6, 11.4], [2, 3.6, 1.8], 8)),                                                                                                // wattles
-  ...twice((s) => egg([s * 5, 4, 10.2], [3.1, 3.3, 2.6])), egg([4.2, 4.6, 12.4], [1.4, 1.4, 1.2], 8), egg([-6, 3, 12], [1.4, 1.4, 1.2], 8),
+  ...eyes({ at: [5, 4, 10.2], size: [3.1, 3.3, 2.6], pupil: [1.4, 1.4, 1.2], looks: [[4.2, 4.6, 12.4], [-6, 3, 12]] }, gaze),
 ]);
 const FEATHER = [[2, -1], [-6, 6], [-14, 16], [-18, 25], [-22, 25], [-23, 17], [-18, 5], [-8, -5]];
 const chickenTail = (b) => { const T = trunk(b), z = -T.bulk(-2, 8).back + 5; return T.put([-26, 0, 26].map((d, i) => leaned(fin(FEATHER.map(([u, y]) => [z + u * 1.6, 5 + y * (i === 1 ? 1.8 : 1.55)]), 3.6, 0), d, [0, 2, 0])), 'pelvis', { lump: FOAM, least: 3 }); };
@@ -34,9 +35,9 @@ const chickenTail = (b) => { const T = trunk(b), z = -T.bulk(-2, 8).back + 5; re
 const chickenFeet = onFeet(() => [rope([[-16, 5, 0], [-6, 4.6, 0], [6, 3.4, 0], [15, 2.6, 0]], [4.6, 4.2, 3.4, 1.8], 8), ...[1, -1].map((s) => rope([[-14, 5, s * 2], [-4, 4.2, s * 7], [8, 2.6, s * 13]], [4.4, 3.6, 1.8], 8))]);
 
 // --- frog, also for the wizard who made a mistake --------------------------------------------------------------------------------------
-export const FROG = [
+export const FROG = ({ gaze }) => [
   dome([[-11.4, 6, 6, 6], [-10, 10, 10, 9], [-6, 13.4, 13.8, 11], [-1.6, 14.6, 15, 12], [3, 13.6, 14, 11.8], [7.4, 10.6, 11, 9.8], [10, 5, 5, 5]]),
-  ...twice((s) => egg([s * 7, 9.6, 5.4], [5.2, 5.2, 5])), ...twice((s) => egg([s * 7.2, 10.4, 7.8], [3.9, 4, 3.2])), egg([6.2, 11, 10.3], [2.2, 1.3, 1], 8), egg([-8.2, 9.8, 10.3], [2.2, 1.3, 1], 8),
+  ...twice((s) => egg([s * 7, 9.6, 5.4], [5.2, 5.2, 5])), ...eyes({ at: [7.2, 10.4, 7.8], size: [3.9, 4, 3.2], pupil: [2.2, 1.3, 1], looks: [[6.2, 11, 10.3], [-8.2, 9.8, 10.3]] }, gaze),
   // a very wide mouth
   loft([-84, -64, -42, -21, 0, 21, 42, 64, 84].map((d) => { const R = (o) => 1 / Math.hypot(Math.sin(d * RAD) / (14.6 + o), Math.cos(d * RAD) / (14.2 + o)), y = -4.4 + (Math.abs(d) / 84) ** 2.4 * 4.4, t = Math.abs(d) > 80 ? 0.6 : 1; return [[y - t, -3], [y - t, 0.8], [y + t, 0.8], [y + t, -3]].map(([h, o]) => [Math.sin(d * RAD) * R(o), h, Math.cos(d * RAD) * R(o)]); })),
   ...both(egg([1.6, 0.4, 14], [0.8, 0.6, 0.9], 6)),
@@ -66,14 +67,14 @@ function rex(b) {
   const plate = loft([[-13, 0.8, 0.86, 0.6], [-3, 1, 1.04, 0.95], [12, 1.04, 1, 1], [28, 0.92, 0.86, 0.9], [38, 0.78, 0.74, 0.6]].map(([h, fr, wd, k]) => [[-50, 1.3], [-25, 1.5], [0, 1.6], [25, 1.5], [50, 1.3], [50, -5], [0, -5], [-50, -5]].map(([a, o]) => [Math.sin(a * k * RAD) * (x * wd + o), h, Math.cos(a * k * RAD) * (f * fr + o)])));
   return T.bend([body, plate], { lump: FOAM, free: true }, { head: y - 14 }).concat(hole(b, 10).map((x) => ({ ...x, lump: FOAM + 2 })), T.bend([rope([[0, 2, -k * 0.5], [0, -4, -k - 8], [0, -10, -k - 24], [0, -9, -k - 40], [0, -3, -k - 54]], [x * 0.66, 12.4, 8.6, 5.6, 2.4], 10)], { lump: FOAM + 3 }));
 }
-const REX = [
+const REX = ({ gaze }) => [
   snout([[-12, 0, 6, 6], [-9, 1, 11, 10.4], [0, 2, 12.6, 12], [9, 1.6, 11, 9.4], [18, 0.4, 9.4, 6.6], [27, 0.4, 8.6, 6], [31, 0, 5.6, 4]], 12),      // skull and upper jaw
   snout([[-2, -9.4, 9.4, 4.4], [10, -10.6, 8.2, 3.6], [22, -10.4, 6.4, 3], [26, -9.8, 3.6, 1.8]]), snout([[0, -6.4, 9.4, 4.6], [12, -6.4, 8, 4], [23, -6, 6, 3]]),      // lower jaw, and the mouth
   ...[-1, 1].flatMap((s) => [10, 16.4, 22.8].map((z) => spike([s * 7.4, -3.4, z], [s * 7.2, -8.8, z + 0.4], 2.1, 4))), ...[-1, 1].map((s) => spike([s * 3, -3.8, 28.6], [s * 3, -8.4, 28.8], 2, 4)),
-  ...twice((s) => egg([s * 9.6, 9, 6.4], [3, 3.6, 3.6])), egg([11.4, 9.6, 8.4], [1.6, 1.8, 1.8], 8), egg([-11.6, 8.4, 8.2], [1.6, 1.8, 1.8], 8), ...both(egg([3, 5.4, 28.6], [1.1, 0.8, 1.2], 6)),
+  ...eyes({ at: [9.6, 9, 6.4], size: [3, 3.6, 3.6], pupil: [1.6, 1.8, 1.8], out: [0.7, 0.1, 0.7], looks: [[11.4, 9.6, 8.4], [-11.6, 8.4, 8.2]] }, gaze), ...both(egg([3, 5.4, 28.6], [1.1, 0.8, 1.2], 6)),
 ];
 /** Its head stands on top of the neck that the wearer looks out of. */
-const rexHead = (b) => onHead(b, REX.map(({ pts, idx }) => ({ pts: pts.map(([x, y, z]) => [x * 1.25, 31 + y * 1.25, z * 1.25 - 4]), idx }))).map((x) => ({ ...x, lump: undefined }));
+const rexHead = (b, g) => onHead(b, REX(g).map(({ pts, idx }) => ({ pts: pts.map(([x, y, z]) => [x * 1.25, 31 + y * 1.25, z * 1.25 - 4]), idx }))).map((x) => ({ ...x, lump: undefined }));
 const claws = onFeet(() => [pad([[-12, 6, 9], [-7, 9.4, 13], [0, 11, 13], [6, 10.6, 10.4], [10, 8, 7]]), ...[-7, 0, 7].map((v) => spike([6, 4.4, v], [v ? 18 : 21, 2, v * 1.25], 4.2, 7))]);
 
 const GREY = '#6f8fa6', WHITE = '#f1efe8', GREEN = '#5fae3f', REXY = '#7a9b3c', PALE = '#d9dd9a';
@@ -90,7 +91,7 @@ export const MASCOT_MODES = {
     colours: { head: FROG_COLOURS, paws: GREEN, belly: '#e3e8a4', suit: GREEN, feet: GREEN, 'feet.sole': '#3e7a28' } },
   hotdog: { label: 'Hot dog', slot: 'mode', hides: ['head', 'hair', 'over', 'top', 'back'], pose: 'shrug', cries: ['Mustard?', "I'm a wiener!", 'Extra relish!', 'Do not lick.'], sound: 'squeak', boop: ['dog', 0],
     parts: { dog: { solid: 'hotdog' } }, colours: { dog: ['#b8482c', '#e3a75c', '#e3a75c', '#f4c62f', '#6e2417'] } },
-  rex: { label: 'T. rex', slot: 'mode', hides: ['head', 'hair', 'over', 'top', 'back', 'bottom', 'feet'], frame: { arms: 0.52, legs: 0.86, girth: { upperarm_: [[0, 0.9], [1, 0.8]] } }, hands: { long: 0.9, wide: 1.1, thick: 1.2, tip: 1 }, skin: '', pose: 'trex', cries: ['RAWR!', "Can't reach!", 'Clap? I can’t.', 'Send coffee.', 'Who’s taller now?'], sound: 'roar', boop: ['head', 0],
+  rex: { label: 'T. rex', slot: 'mode', gaze: true, hides: ['head', 'hair', 'over', 'top', 'back', 'bottom', 'feet'], frame: { arms: 0.52, legs: 0.86, girth: { upperarm_: [[0, 0.9], [1, 0.8]] } }, hands: { long: 0.9, wide: 1.1, thick: 1.2, tip: 1 }, skin: '', pose: 'trex', cries: ['RAWR!', "Can't reach!", 'Clap? I can’t.', 'Send coffee.', 'Who’s taller now?'], sound: 'roar', boop: ['head', 0],
     parts: { head: { solid: 'rexHead' }, body: { solid: 'rex' }, paws: { solid: 'claws' }, suit: { neck: true, sleeve: 1.9, leg: 1.92, ease: 3.8, hang: 1, legHang: 1, flare: 0.6, drop: 4 }, feet: FEET },
     colours: { head: [REXY, REXY, '#8a2432', ...Array(8).fill(EYE), EYE, EYE, DARK, DARK, DARK, DARK], body: [REXY, PALE, '#4e2a22', REXY], paws: [REXY, EYE, EYE, EYE], suit: REXY, feet: REXY, 'feet.sole': '#55702a', hands: REXY } },
 };

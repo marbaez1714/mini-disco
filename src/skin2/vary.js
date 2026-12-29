@@ -1,5 +1,5 @@
-// Noise: the same pose, held a little differently. What touches something keeps touching it: planted feet and hands stay on the floor (they may slide
-// a bit), a hand on a hip, a knee or the head goes along with it, and a leg lying on the floor only swings flat. All the rest is free: lean, twist, where the
+// Vary: the same pose, held differently. What touches something keeps touching it: planted feet and hands stay on the floor (they may slide
+// a bit), a hand on a hip, a knee or the head goes along with it, and a leg or arm lying on the floor only swings flat. All the rest is free: lean, twist, where the
 // hips stand, the look of the head, arms, elbows and wrists. A try that runs into the body or cannot reach is dropped for another, milder one.
 // It works on any pose, from the library or made by hand.
 import * as THREE from 'three';
@@ -8,24 +8,25 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THR
 const UP = V(0, 1, 0), about = (axis, deg) => Q().setFromAxisAngle(axis, rad(deg)), turn = (x, y, z) => Q().setFromEuler(new THREE.Euler(rad(x), rad(y), rad(z), 'YXZ'));
 const SPINE = ['spine_01', 'spine_02', 'spine_03'], TRUNK = ['pelvis', ...SPINE, 'neck_01', 'head'];
 /** How near the floor (a hand, which lies on its heel or fingers, a little higher), or another part of the body, counts as touching it; how far a hand or foot may miss its place, how far anything may go under the floor,
- *  and how many more points of a bone's skin than before may be inside the body. */
-const FLOOR = 0.7, HAND = 1.1, TOUCH = 1.9, MISS = 0.25, UNDER = 0.35, MORE = 2;
-/** How strong each try is, next to the amounts in `vary`. */
-const TRIES = [1.4, 1.4, 1.2, 1.2, 1, 1, 0.8, 0.8, 0.65, 0.65, 0.5, 0.5, 0.35, 0.35, 0.25, 0.25, 0.15, 0.15];
+ *  how many more points of a bone's skin than before may be inside the body, and how much further round (degrees) an arm or leg may be turned than it was. */
+const FLOOR = 0.7, HAND = 1.1, TOUCH = 1.9, MISS = 0.25, UNDER = 0.35, MORE = 2, TURN = 40;
+/** How strong each try is, next to the amounts in `shift`. */
+const TRIES = [2.1, 2.1, 2.1, 1.9, 1.9, 1.7, 1.7, 1.5, 1.5, 1.3, 1.3, 1.1, 1, 0.8, 0.8, 0.65, 0.5, 0.5, 0.35, 0.25, 0.15];
 
 /** What of the body, as it is posed now, rests on what. */
 export function contacts(poser) {
   const { body } = poser, { main, count, idx } = body.data, { names } = body, P = body.skin(), lost = body.handed?.lost ?? {};
   const low = {}; for (let v = 0; v < count; v++) { const n = names[main[v]]; low[n] = Math.min(low[n] ?? Infinity, P[v * 3 + 1]); }
-  const down = (n) => low[n] < FLOOR, out = { gone: (k) => !!lost[k], feet: {}, legs: {}, hands: {}, props: {}, on: {} };
+  const down = (n) => low[n] < FLOOR, out = { gone: (k) => !!lost[k], feet: {}, legs: {}, hands: {}, lies: {}, props: {}, on: {} };
   for (const s of 'lr') {
     const leg = !lost['leg_' + s], arm = !lost['arm_' + s];
     out.legs[s] = leg && (down('calf_' + s) || down('thigh_' + s)); out.feet[s] = leg && !out.legs[s] && down('foot_' + s);
-    out.props[s] = arm && ['clavicle_', 'upperarm_', 'lowerarm_'].some((n) => down(n + s)); out.hands[s] = arm && !out.props[s] && low['hand_' + s] < HAND;
+    const rests = arm && ['clavicle_', 'upperarm_', 'lowerarm_'].some((n) => down(n + s)); out.hands[s] = arm && low['hand_' + s] < HAND;
+    out.lies[s] = rests && out.hands[s]; out.props[s] = rests && !out.hands[s];      // flat on the floor, or leaning on the elbow with the hand up
   }
   out.seat = down('pelvis') || out.legs.l || out.legs.r;
   // the back and head hold still if they lie on something, or if the figure stands on its hands
-  out.back = [...SPINE, 'neck_01', 'head'].some(down) || out.props.l || out.props.r || (!out.seat && !out.feet.l && !out.feet.r && (out.hands.l || out.hands.r));
+  out.back = [...SPINE, 'neck_01', 'head'].some(down) || out.props.l || out.props.r || out.lies.l || out.lies.r || (!out.seat && !out.feet.l && !out.feet.r && (out.hands.l || out.hands.r));
   out.head = down('head') || down('neck_01');
   // hands: on which bone each lies, if on any
   const A = V(), B = V(), C = V(), p = V(), q = V(), tri = new THREE.Triangle(A, B, C);
@@ -85,12 +86,12 @@ export function buried(body, P = body.skin()) {
 }
 
 /** Another version of `pose`, standing on the floor. `clear()`: asked with the body in the new pose, whether that will do for what else is in it (props). */
-export function noisy(poser, pose, { random = Math.random, clear = () => true } = {}) {
+export function varied(poser, pose, { random = Math.random, clear = () => true } = {}) {
   const { body } = poser; body.set(pose); const touch = contacts(poser), was = buried(body), from = remember(poser, touch); let r;
   for (const much of TRIES) {
     const off = () => (random() < 0.5 ? -1 : 1) * (0.3 + 0.7 * random()) * much;      // never next to nothing
-    body.set(pose); const miss = vary(poser, touch, from, off, random); body.update();
-    if (miss > MISS) continue;
+    body.set(pose); const miss = shift(poser, touch, from, off, random); body.update();
+    if (miss > MISS || wrung(poser, from.turned)) continue;
     const low = body.lowest(); if (low < -UNDER) continue;
     if (Object.entries(buried(body)).some(([n, k]) => k > (was[n] ?? 0) + MORE)) continue;
     body.bones.pelvis.position.y -= low; body.update(); r = body.get(); if (clear()) return r;
@@ -98,9 +99,13 @@ export function noisy(poser, pose, { random = Math.random, clear = () => true } 
   return r ?? body.set(pose).get();
 }
 
+const turns = (poser) => Object.values(poser.limbs).map((L) => poser.turned(L));
+/** Whether an arm or leg is turned much further round its own length than it was, away from rest. */
+const wrung = (poser, was) => turns(poser).some((t, i) => ['root', 'end'].some((k) => t[k] !== undefined && was[i][k] !== undefined && Math.abs(t[k]) - Math.abs(was[i][k]) > TURN));
+
 /** Where everything is in the pose that is varied. */
 function remember(poser, touch) {
-  const { body, limbs } = poser, out = { turn: Object.fromEntries(TRUNK.map((n) => [n, body.turn(n)])), limbs: {} };
+  const { body, limbs } = poser, out = { turn: Object.fromEntries(TRUNK.map((n) => [n, body.turn(n)])), limbs: {}, turned: turns(poser) };
   for (const [k, L] of Object.entries(limbs)) {
     const at = body.at(L.end), S = body.at(L.up), on = touch.on[L.side], held = L.kind === 'arm' && on && body.bones[on];
     out.limbs[k] = { at, turn: body.turn(L.end), pole: poser.pole(L), full: at.distanceTo(S) / (L.a + L.b), in: held && { at: held.worldToLocal(at.clone()), turn: body.turn(on).invert().multiply(body.turn(L.end)) } };
@@ -108,7 +113,7 @@ function remember(poser, touch) {
   return out;
 }
 
-function vary(poser, touch, from, off, random) {
+function shift(poser, touch, from, off, random) {
   const { body, limbs } = poser, { bones } = body, feet = ['l', 'r'].filter((s) => touch.feet[s]), H = body.data.head, u = H.thigh_l.y / 50.3; let miss = 0;
   /** Put the end of a limb at `to`, turned like `q`, the elbow or knee towards `pole`. */
   const put = (L, to, q, pole) => { miss = Math.max(miss, poser.solve(L, to, pole).distanceTo(to)); body.aim(L.end, q); };
@@ -160,6 +165,7 @@ function vary(poser, touch, from, off, random) {
   if (touch.joined) return miss;
   for (const s of 'lr') {
     const L = limbs['arm_' + s], F = from.limbs['arm_' + s]; if (touch.gone('arm_' + s) || touch.props[s]) continue;
+    if (touch.lies[s]) { body.aim(L.up, about(UP, off() * 7).multiply(body.turn(L.up))); continue; }      // lying on the floor, like a leg
     const swing = (to) => { const line = to.clone().sub(body.at(L.up)).normalize(), D = body.turn('spine_03').multiply(from.turn.spine_03.clone().invert()); return F.pole.clone().applyQuaternion(D).applyQuaternion(about(line, off() * 9)); };
     if (F.in) { const b = touch.on[s], to = bones[b].localToWorld(F.in.at.clone()); put(L, to, body.turn(b).multiply(F.in.turn), swing(to)); }
     else if (touch.hands[s]) {
@@ -168,8 +174,8 @@ function vary(poser, touch, from, off, random) {
       if (way.length() > far) to.copy(S).add(way.setLength(far)).setY(F.at.y);      // no further than the arm reaches
       put(L, to, about(UP, off() * 10).multiply(F.turn), swing(to));
     } else {
-      const down = body.at(L.end).sub(body.at(L.up)).normalize(), loose = -down.y > 0.9 && F.full > 0.93;      // hanging: out rather than in, and the elbow gives
-      if (loose) { nudge(L.up, off() * 9, off() * 8, L.x * (2.5 + off() * 4.5)); bend(body, L, Math.abs(off()) * 20); } else { nudge(L.up, off() * 10, off() * 9, off() * 10); bend(body, L, off() * 13); }
+      const down = body.at(L.end).sub(body.at(L.up)).normalize(), loose = -down.y > 0.9 && F.full > 0.93;      // hanging: out rather than in, so the hand does not cross the lap, and the elbow gives
+      if (loose) { const aside = off() * 8; nudge(L.up, off() * 9, L.x * (aside < 0 ? aside * 0.3 : aside), L.x * Math.max(-1, 2.5 + off() * 4.5)); bend(body, L, Math.abs(off()) * 20); } else { nudge(L.up, off() * 10, off() * 9, off() * 10); bend(body, L, off() * 13); }
       nudge(L.end, off() * 9, off() * 9, off() * 7);
     }
   }

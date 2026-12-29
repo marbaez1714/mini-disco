@@ -8,10 +8,10 @@ the male 32 mm tall when standing: no base or supports, and any other size is se
 The panel has five tabs: Body, Clothes, Costumes, Props and Poses, all with pictures to pick from. Click what is on again, or Remove, to take it off. Save and My figures, under the
 name, keep as many figures as you like, each with its name, body, proportions, pose, clothes, props and a small picture. The ? button says how posing works. Figures are kept in the browser's own storage (`mini-muster-figures`), so another browser or device does not have them.
 
-Shuffle makes a random figure on the same body: a pose with some Noise (see below), clothes and props. How often each kind of clothing turns up is in `ODDS` in `app.js`. If a saved figure
+Shuffle makes a random figure on the same body: a varied pose (see Vary below), clothes and props. How often each kind of clothing turns up is in `ODDS` in `app.js`. If a saved figure
 is open, it stays as it was saved and the shuffled one starts as a new figure. Undo and Redo cover poses, proportions, clothes, props and Shuffle.
 
-Noise gives another version of the pose the figure is in: a different lean, twist, look, stance and arms, while feet stay on the floor and a hand on a hip stays on the hip. Every click starts from the
+Vary gives another version of the pose the figure is in: a different lean, twist, look, stance and arms, while feet stay on the floor and a hand on a hip stays on the hip. Every click starts from the
 same pose, so it does not wander off; dragging a dot, or picking a pose, gives it a new one to start from.
 
 ## Changing it
@@ -25,7 +25,7 @@ npm test        # checks every part is a closed solid, then exports 810 posed ou
 
 | File | What it holds |
 |---|---|
-| `src/skin2/` | The app: `app.js` (screen, posing, export), `app.css` (its looks, on top of `src/style.css`, which it shares with the classic app), `bake-pictures.mjs` (the pictures on the buttons), `body.js` (the bodies and skinning), `shape.js` (body proportions), `bend.js` (joints bend without creases), `tree.js` (finds the nearest bit of skin quickly), `fit.js` (makes room for helmets and knee pads), `colours.js` (one plain colour per part, on screen only), `shaders.js` (the looks: Painted, Comic, Resin and so on), `drag.js` (dragging the dots, and turning a body part with the grip on its ring), `library.js` and `kit.js` (the poses), `noise.js` (variations of a pose), `props.js` (what the hands hold), `ways.js` (where a prop lies in the hand), `grip.js` (works out the fingers and thumb of each hold), `web.js` (the webbing that joins hand and prop), `looks/` (body data) |
+| `src/skin2/` | The app: `app.js` (screen, posing, export), `app.css` (its looks, on top of `src/style.css`, which it shares with the classic app), `bake-pictures.mjs` (the pictures on the buttons), `body.js` (the bodies and skinning), `shape.js` (body proportions), `bend.js` (joints bend without creases), `tree.js` (finds the nearest bit of skin quickly), `fit.js` (makes room for helmets and knee pads), `colours.js` (one plain colour per part, on screen only), `shaders.js` (the looks: Painted, Comic, Resin and so on), `drag.js` (dragging the dots, and turning a body part with the grip on its ring), `library.js` and `kit.js` (the poses), `vary.js` (variations of a pose), `props.js` (what the hands hold), `ways.js` (where a prop lies in the hand), `grip.js` (works out the fingers and thumb of each hold), `web.js` (the webbing that joins hand and prop), `looks/` (body data) |
 | `src/base/bases/` | Where the bodies and their bones are made in Blender, see `src/base/README.md`. The Blender scripts and most working pictures it names are not in the public repository; the finished bodies are in `src/skin2/looks/` |
 
 ### Proportions
@@ -37,19 +37,20 @@ Ten sliders under Body, in percent of the body's own size: `SHAPE` in `src/skin2
 - A pose from the library is worked out again for the new body, so hands stay on hips. A pose made by dragging keeps the turn of every joint instead.
 - A library pose can give each empty hand a shape (`.hands({ l: 'fist', r: 'point' })` in `library.js`: `flat`, `fist` or `point`; relaxed without one). It is kept with the pose (`pose.hands`), and a prop takes its place.
 - Poses fit themselves to the body: `lean` puts a hand flat on the floor, `knees` both knees, and `fit` moves one thing until it touches (`kit.js`).
+- `BODY=Male node test/turned.mjs` checks that no arm or leg is turned back to front, in the library's poses and in versions that Vary makes. `kick` keeps the kneecap of a straight leg in front by itself.
 - `BODY=Male node test/shape.mjs` (also `Female`, `Heavy`; `--part=1/5` to run it in parts) checks every slider at both ends and mixes of them. The other body
   tests take a shape too: `SHAPE='{"legs":120}' BODY=Male node test/costumes.mjs`.
 
-### Noise
+### Vary
 
-`src/skin2/noise.js` works on any pose. `contacts` finds what rests on what (feet, knees, seat or hands on the floor, a hand on the body) and that is kept; `vary` turns and shifts the rest. A try that cannot
-reach, goes under the floor or runs further into the body than the pose did is dropped for a milder one (`TRIES`). How much each part may change is in `vary`, in degrees. Check a change with
-`BODY=Male node test/noise.mjs` (also `Female`, `Heavy`; `--list` says what each pose rests on), and `BODY=Male node test/noise.mjs --export --part=1/4`, which exports the versions dressed.
+`src/skin2/vary.js` works on any pose. `contacts` finds what rests on what (feet, knees, seat or hands on the floor, a hand on the body) and that is kept; `shift` turns and moves the rest. A try that cannot
+reach, goes under the floor or runs further into the body than the pose did is dropped for a milder one (`TRIES`). How much each part may change is in `shift`, in degrees. Check a change with
+`BODY=Male node test/vary.mjs` (also `Female`, `Heavy`; `--list` says what each pose rests on), and `BODY=Male node test/vary.mjs --export --part=1/4`, which exports the versions dressed.
 
 ### Looks
 
-The Look button picks how it is all drawn: Painted (the first choice), Comic, Resin, Hologram, Neon, Retro or Plain, also `?style=comic`. It is only for the screen: the STL is the
-same in every look, and the pictures of saved figures and `skinMuster.snap` are always Plain. To add one, give it an entry in `STYLES` in `src/skin2/shaders.js` and a
+The Look button picks how it is all drawn: Painted (the first choice), Unpainted (everything in one grey, as the STL has no colours), Comic, Resin, Hologram, Neon, Retro or Plain, also `?style=comic`. It is only for the screen: the STL is the
+same in every look, and the pictures of saved figures and `skinMuster.snap` are always Plain. The Export screen is always Unpainted. To add one, give it an entry in `STYLES` in `src/skin2/shaders.js` and a
 branch in `SURFACE` (how the figure takes the light), `INK` (backdrop, outlines, folds) or `FINISH` (the whole picture). New meshes on the stand go through `painter.paint`.
 Only Hologram moves by itself (`moves`), at 30 pictures a second; it stands still for people who ask their system for less motion.
 
@@ -86,6 +87,7 @@ Next to Clown mode (or `?wear=mascot,tshirt`), one or the other: a plush bear su
 `src/skin2/gear-mascot.js`. Click its nose for a squeak and a cry (`cries`); switched on from a library pose it strikes the cheer.
 
 - The head is made to the measure of the real one and blown up `SIZE` times. Hats and glasses are blown up with it (`blowUp`), so they fit. Helmets, hair and beards are left out until it is switched off, and so are shoes.
+- **Eyes**, next to Vary while such a costume is on, gives the bear, shark, chicken, frog, T. rex and wizard's mistake other eyes (`src/skin2/eyes.js`): where each one looks, its size and that of its pupil. Shuffle does it too. They are worn like garments (`?wear=shark,gaze_l-up,pupil_r-big`), so undo and saved figures keep them; taking the costume off brings its own eyes back. A head opts in with `gaze: true` and `eyes(...)`. Check with `node test/eyes.mjs`.
 - It is hard, like a helmet, so `fit.js` keeps hands out of it. `test/gear.mjs` reports the bare hands before they are moved, so its numbers for hands are large here.
 
 ### The other modes

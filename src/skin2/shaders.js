@@ -8,11 +8,12 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
-const PAINTED = 1, COMIC = 2, RESIN = 3, HOLO = 4, NEON = 5, RETRO = 6;
+const PAINTED = 1, COMIC = 2, RESIN = 3, HOLO = 4, NEON = 5, RETRO = 6, BARE = 7;
 /** Every look, in the order of the menu. `swatch`: its button; colours: the stand and the cutting mat (`grid`: its lines, or none);
  *  `bloom`: strength and from what brightness; `moves`: drawn all the time, not only when something changes. */
 export const STYLES = {
   painted: { n: PAINTED, label: 'Painted', swatch: 'linear-gradient(135deg,#f0c38a,#b5563c 50%,#2d5553)', bg: '#386462', fine: '#4a7977', bold: '#6d9b95', disc: '#b9b3a4', foot: '#1b2a2c', shade: ['#071617', 0.55], bloom: [0.1, 0.85] },
+  unpainted: { n: BARE, label: 'Unpainted', swatch: 'linear-gradient(135deg,#d6d6d4,#a3a3a1 50%,#5c5d5e)', bg: '#3b4042', fine: '#474d4f', bold: '#596062', disc: '#6b7173', foot: '#1f2324', shade: ['#0b0d0e', 0.5] },
   comic: { n: COMIC, label: 'Comic', swatch: 'radial-gradient(circle,#16181d 34%,transparent 38%) 0 0/9px 9px,#f0b93a', bg: '#808080', disc: '#f0c23e', foot: '#c23b32', shade: ['#000000', 0.62] },
   resin: { n: RESIN, label: 'Resin', swatch: 'repeating-linear-gradient(0deg,#ffffff30 0 1px,transparent 1px 4px),linear-gradient(135deg,#ffc15a,#e2590f 60%,#6b1d02)', bg: '#2b2f45', fine: '#363b56', bold: '#474d70', disc: '#5a6078', foot: '#151724', shade: ['#05060c', 0.6], bloom: [0.12, 0.8] },
   hologram: { n: HOLO, label: 'Hologram', swatch: 'repeating-linear-gradient(0deg,#04142080 0 2px,transparent 2px 5px),linear-gradient(#0b4a66,#5ff2ff)', bg: '#04101a', fine: '#0a2c3b', bold: '#0f4a5e', disc: '#1c3a48', foot: '#0a1a22', shade: ['#000000', 0], bloom: [0.55, 0.3], moves: true, beam: true },
@@ -23,7 +24,7 @@ export const STYLES = {
 export const FIRST = 'painted';
 export const FLOOR = -5.4;      // the height of the cutting mat
 
-const LOOKS = Object.entries({ PAINTED, COMIC, RESIN, HOLO, NEON, RETRO }).map(([k, v]) => `#define ${k} ${v}`).join('\n');
+const LOOKS = Object.entries({ PAINTED, COMIC, RESIN, HOLO, NEON, RETRO, BARE }).map(([k, v]) => `#define ${k} ${v}`).join('\n');
 const HELP = `${LOOKS}
 uniform int look; uniform float time, px;      // px: canvas pixels to one pixel of the page
 float grey(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -45,6 +46,10 @@ vec3 surface(vec3 was, vec3 base, vec3 n, vec3 v, float sun, float lit) {
     float back = pow(clamp(dot(N, normalize(vec3(-0.75, 0.35, -0.55))), 0.0, 1.0), 1.5);
     vec3 c = punch(base, 1.18) * (air * 0.95 + vec3(1.22, 1.03, 0.78) * sun);
     return c + vec3(0.45, 0.78, 1.0) * back * (0.10 + 0.5 * edge) + vec3(1.0, 0.9, 0.75) * pow(shine, 38.0) * 0.16 * sun;
+  }
+  if (look == BARE) {      // what the STL holds: only the shape. One grey for everything, and light without a tint
+    vec3 c = (isFigure > 0.5 ? vec3(0.34) : base) * (mix(0.20, 0.62, N.y * 0.5 + 0.5) + 1.40 * pow(sun, 1.5)) + 0.08 * edge;
+    return mix(c, vec3(0.93, 0.72, 0.26), lit * 0.55);
   }
   if (look == COMIC) {
     vec3 c = punch(base, 1.35) * 1.12, dark = c * vec3(0.30, 0.27, 0.46);
@@ -131,6 +136,8 @@ void main() {
       if (resin) c = c * mix(vec3(1.0), vec3(0.62, 0.30, 0.22), in1 * 0.8);
       else c *= mix(vec3(1.0), vec3(0.20, 0.13, 0.16), smoothstep(0.03, 0.75, in1));      // a dark wash runs into the folds
     }
+  } else if (look == BARE) {
+    if (!open) c *= mix(1.0, 0.35, smoothstep(0.03, 0.75, 1.0 - recess()));      // folds and edges have to show without colours
   } else if (look == COMIC) {
     if (open) {
       float spoke = abs(fract(atan(q.x, q.y + 0.06) / 6.28318 * 14.0) - 0.5) * 2.0, wide = fwidth(spoke), away2 = length(q);
@@ -259,4 +266,4 @@ export class Painter {
     r.setRenderTarget(null); this.passes.finish.render(r);
   }
 }
-const SHAPES = 2, USES_SHADE = new Set([PAINTED, RESIN, RETRO]);      // SHAPES: the layer of what is a shape and not backdrop
+const SHAPES = 2, USES_SHADE = new Set([PAINTED, RESIN, RETRO, BARE]);      // SHAPES: the layer of what is a shape and not backdrop

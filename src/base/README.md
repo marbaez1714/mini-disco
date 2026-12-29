@@ -9,6 +9,8 @@ fold between the legs stay as placed), so a coarser or finer body is one number:
 A-pose, facing -Y, feet on the floor, flat facets. Back views are not referenced: they were designed here.
 The woman's neck is 3 cm shorter than her reference: `NECK` in `female.py`. The head comes down whole and nothing below the neck changes; lower her height in `BODIES` by the same share (`build.py`). It is taken
 out after `refine.py` has cut the mesh, so the other bodies stay exactly as they are.
+Her arms and legs are thickened for printing in the same way, loop by loop: `THICK` in `female.py`. At 32 mm (the man's height) her elbows are 1.6 mm thick, her knees 1.8 mm and her wrists
+1.3 mm, like his. The wrist loop (`R`) is also the root of the thumb: much more than 1.05 there changes how she holds a shield (`node test/grip.mjs`).
 Below the calf the leg is a straight column into the foot, so prints have no thin ankle; keep it that way when editing `d`, `g_` and `a`.
 Feet are about 31 cm long with a low forefoot, a leading big toe and five toes (`TOES`): shorter, or with a single gap in front, they look like hoofs.
 Face points are named `X…` (eyes, mouth, lips, chin, jaw, ear hollow), the finer hand points `H…` (knuckles, pads, finger and thumb rings); `refine.py` leaves both uncut.

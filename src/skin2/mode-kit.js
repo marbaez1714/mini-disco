@@ -52,7 +52,8 @@ export function blowUp(b, solids, size, up = 0) {
   const { eye, k, c } = skull(b), y0 = eye + CHIN * k * CM;
   return solids.map((x) => ({ ...x, pts: x.pts.map(([x, y, z]) => [x * size, y0 + (y - y0 + up * k * CM) * size, c[2] + (z - c[2]) * size]) }));
 }
-export const bigHead = (size, shapes) => (b) => blowUp(b, onHead(b, shapes), size);
+/** `shapes`: a list, or what makes one from the layer it is for (costumes.js), for a head whose eyes can change (eyes.js). */
+export const bigHead = (size, shapes) => (b, g) => blowUp(b, onHead(b, typeof shapes === 'function' ? shapes(g) : shapes), size);
 
 const SPINE = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head'];
 /** The trunk of a body: `U`, a cm on it; `bulk(from, to)`, how far it reaches between two heights: half its width, front and back; `put`, shapes in its terms on given

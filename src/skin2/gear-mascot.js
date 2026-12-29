@@ -3,6 +3,7 @@
 // The head is made to the measure of the real one and then blown up (`blowUp`), and so are the hat and the glasses that are worn: they still fit.
 // It is hard, like a helmet: fit.js keeps hands out of it. Lengths in cm on the 180 cm man.
 import { drum, loft, onHead, round } from './gear.js';
+import { eyes } from './eyes.js';
 import { blowUp } from './mode-kit.js';
 import { SOFT } from './hair-more.js';
 import { feet } from './patches.js';
@@ -13,7 +14,7 @@ const only = (b, name) => b.skinNames.map((n) => +(n === name)), lerp = (a, b, t
 /** A ball of flat facets, pressed to these three half widths. */
 const egg = (o, [x, y, z], n = 10) => { const { pts, idx } = drum([0, 0, 0], [0, 0, 1], n, [-0.94, -0.6, 0, 0.6, 0.94].map((t) => [t, Math.sqrt(1 - t * t)])); return { pts: pts.map((p) => [o[0] + p[0] * x, o[1] + p[1] * y, o[2] + p[2] * z]), idx }; };
 
-function head(b) {
+function head(b, g) {
   // the shell, round the head from the chin up: [height, in front, at the side, behind]
   const dirs = [0, 20, 40, 60, 80, 100, 120, 140, 160, 180], shell = round(dirs, [[-11.6, 5, 5, 5], [-11, 8.6, 8.8, 7.8], [-7.6, 12, 12.4, 10.8], [-3, 13, 12.9, 11.8], [2, 13, 11.8, 11.8], [6.4, 12.6, 10.4, 11], [10.4, 10.6, 8.7, 9.4], [13.4, 7, 5.9, 6.3], [14.6, 2.6, 2.4, 2.4]]
     .map(([y, front, side, back]) => dirs.map((d) => { const a = (d * Math.PI) / 180, s = Math.sin(a) / side, u = Math.cos(a) / (d < 90 ? front : back); return [y, 1 / Math.hypot(s, u)]; })));
@@ -24,8 +25,7 @@ function head(b) {
     egg([0, -4.6, 12.4], [6.6, 4.5, 5.4], 12), egg([0, -2, 17.4], [2.6, 1.9, 1.9], 8),                                             // muzzle and nose
     egg([0, -8.3, 12.2], [4.7, 2.7, 4.6]),                                                                                       // the open mouth
     loft([[-7.6, 13.4, 1.9], [-9, 17.2, 2], [-11.4, 18.4, 1.9], [-13.2, 18, 1.2]].map(([y, z, w]) => [[-w, y, z - 1], [w, y, z - 1], [w, y + 0.5, z + 1], [-w, y + 0.5, z + 1]])),      // the tongue hangs out
-    ...two((s) => egg([s * 4.3, 2.4, 11.6], [3.2, 3.4, 2.8])),                                                                     // eyes, and where they look: up and in, and somewhere else
-    egg([3.4, 3.3, 13.7], [1.5, 1.5, 1.2], 8), egg([-5.1, 1.5, 13.5], [1.5, 1.5, 1.2], 8),
+    ...eyes({ at: [4.3, 2.4, 11.6], size: [3.2, 3.4, 2.8], pupil: [1.5, 1.5, 1.2], looks: [[3.4, 3.3, 13.7], [-5.1, 1.5, 13.5]] }, g.gaze),      // they look up and in, and somewhere else
   ]), SIZE);
 }
 
@@ -48,7 +48,7 @@ function paws(b) {
 
 export const MASCOT = { bearhead: head, stubtail: tail, paws };
 /** MASCOT MODE for GARMENTS. Last there, so the suit is under all other clothes. */
-export const MASCOT_MODE = { label: 'Mascot mode', slot: 'mode', hides: ['feet', 'hair', 'beard'], hat: { size: SIZE, up: 2.6 }, eyes: { size: SIZE, up: 1.6 }, pose: 'cheer', cries: ['GO TEAM!', 'RAWR!', 'Boop!', 'So hot in here.', 'Free hugs!'], sound: 'squeak', boop: ['head', 6], hands: { long: 1.45, wide: 2.05, thick: 2.4, tip: 1.2, wrist: 1 }, skin: TEAL,
+export const MASCOT_MODE = { label: 'Mascot mode', slot: 'mode', hides: ['feet', 'hair', 'beard'], hat: { size: SIZE, up: 2.6 }, eyes: { size: SIZE, up: 1.6 }, gaze: true, pose: 'cheer', cries: ['GO TEAM!', 'RAWR!', 'Boop!', 'So hot in here.', 'Free hugs!'], sound: 'squeak', boop: ['head', 6], hands: { long: 1.45, wide: 2.05, thick: 2.4, tip: 1.2, wrist: 1 }, skin: TEAL,
   colours: { tips: CREAM, head: [TEAL, TEAL, TEAL, CREAM, CREAM, CREAM, '#34393f', '#7a1f2b', '#f0788c', '#fbf7ef', '#fbf7ef', '#34393f', '#34393f'], tail: CREAM, belly: CREAM, suit: TEAL, feet: TEAL, 'feet.sole': '#1d7f7b', paws: [TEAL, CREAM, CREAM, CREAM, TEAL, CREAM, CREAM, CREAM] }, parts: {
   head: { solid: 'bearhead' }, tail: { solid: 'stubtail' }, paws: { solid: 'paws' },
   belly: { bare: 'top', top: 34, bottom: -1, ease: 4.6, hang: 1, over: 1.6, panel: [[-1, 6], [5, 9.5], [16, 11], [27, 8.5], [34, 5]] },

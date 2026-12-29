@@ -83,13 +83,16 @@ export class Kit {
     const q = this.footTurn(s, f.turn ?? 10, f.pitch ?? 0, f.roll ?? 0), x = s === 'l' ? 1 : -1;
     this.step(s, { q, f, a: V(((f.x ?? 8) * this.u + this.wide) * x, (f.up ?? 0) * this.u - this.low(s, q), (f.z ?? 0) * this.u) }); return this;
   }
-  /** A leg by the directions of its thigh and shin. `toe`: 0 square to the shin, 60 pointed. */
-  kick(s, thigh, shin, { toe = 10, knee = [0, 0, 1] } = {}) {
+  /** Where the kneecap of a straight leg looks that points along `line`: ahead, brought along with the leg from hanging down. */
+  kneecap(L, line) { const q = this.body.turn('pelvis'), hang = L.u0.clone().applyQuaternion(q); return V(0, 0, 1).applyQuaternion(q).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(hang, line)); }
+  /** A leg by the directions of its thigh and shin. `toe`: 0 square to the shin, 60 pointed. `knee`: where the kneecap of a straight leg looks, if not where it would by itself. */
+  kick(s, thigh, shin, { toe = 10, knee } = {}) {
     const L = this.limb('leg', s), m = this.side(s), u = m(thigh).normalize(), l = m(shin).normalize(), S = this.body.at(L.up);
     const end = S.clone().addScaledVector(u, L.a).addScaledVector(l, L.b), line = end.clone().sub(S).normalize();
-    let pole = perp(u, line); if (pole.length() < 0.12) pole = perp(m(knee), line);
+    const cap = knee ? m(knee) : this.kneecap(L, line);
+    let pole = perp(u, line); if (pole.length() < 0.12 || pole.clone().normalize().dot(this.kneecap(L, line)) < -0.3) pole = perp(cap, line);      // a knee does not bend backwards, nor the leg turn round for it
     this.poser.solve(L, end, pole);
-    let fwd = perp(pole.clone().normalize(), l); if (fwd.length() < 0.2) fwd = perp(m(knee), l); fwd.normalize();
+    let fwd = perp(pole.clone().normalize(), l); if (fwd.length() < 0.2) fwd = perp(cap, l); fwd.normalize();
     const c = Math.cos(rad(toe)), n = Math.sin(rad(toe));
     const f = fwd.clone().multiplyScalar(c).addScaledVector(l, n), up = l.clone().multiplyScalar(-c).addScaledVector(fwd, n);
     this.body.aim(L.end, frameTurn(V(0, 0, 1), V(0, 1, 0), f, up).multiply(this.F[s].fix)); return this;

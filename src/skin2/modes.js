@@ -2,6 +2,7 @@
 //   hides    slots whose clothes stay off while it is on (they come back afterwards)
 //   hat      { size, up }: headwear is blown up to fit this head (`size`) and sits this much higher (`up`); helmets stay off. false: no headwear. `eyes`: the same for glasses
 //   frame    another build for the body (framed in shape.js), as shares of its own;  hands: fatter hands (hands.js);  limbs: arms and legs can be taken off (limbs.js), and these are to begin with
+//   gaze     true: the eyes of its part `head` are made by eyes.js and can be shuffled
 //   skin     the colour of bare skin; in `colours`, `hands`, `tips` (fingertips), `legs` (below the knee) and `trunk` are those of its parts;  colours: the parts, for the screen only
 //   ragged   how torn the ends of sleeves and legs of other clothes are, in cm
 //   pose, cries, sound, boop      the pose it strikes, what it says, how it sounds (sound.js), and which piece of which part to click for that. Leave out the last three for a quiet one, like the zombie

@@ -111,6 +111,15 @@ export class Poser {
     return sum;
   }
 
+  /** How far a limb is turned round its own length, in degrees from rest (+ is outwards): at the shoulder or hip, and at the wrist or ankle.
+   *  Folded right up, a turn round the limb is the same as one of the whole limb: then `root` says nothing and is left out. */
+  turned(limb) {
+    const { body } = this, top = limb.kind === 'arm' ? 'clavicle_' + limb.side : 'pelvis', deg = THREE.MathUtils.radToDeg;
+    const twist = (a, b, axis) => { const q = body.turn(a).invert().multiply(body.turn(b)), t = -limb.x * deg(2 * Math.atan2(V(q.x, q.y, q.z).dot(axis), q.w)); return ((t + 540) % 360 + 360) % 360 - 180; };
+    const raised = deg(limb.u0.clone().applyQuaternion(body.turn(top).invert().multiply(body.turn(limb.up))).angleTo(limb.u0));
+    return { ...(raised < 115 ? { root: twist(top, limb.up, limb.u0) } : {}), end: twist(limb.lo, limb.end, limb.l0) };
+  }
+
   // --- two-bone IK ----------------------------------------------------------------------------------------------------
   /** Where the elbow or knee points now: square to the root-to-end line, from the limb's own hinge. */
   pole(limb) {

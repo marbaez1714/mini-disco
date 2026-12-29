@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Body, LOOK } from './body.js';
 import { colours, PROP_COLOURS } from './colours.js';
 import { GARMENTS } from './costumes.js';
+import { EYE_WEAR } from './eyes.js';
 import { LIMB_WEAR } from './limbs.js';
 import { MODES } from './modes.js';
 import { Poser } from './pose.js';
@@ -74,7 +75,7 @@ if (LOOK === 'Male') {
   shots['pose-stand'] = shoot(figure(body), from(0.28, 0.06));
   for (const p of lib.list) { body.set(p.pose); shots[`pose-${p.id}`] = shoot(figure(body), from(0.35, 0.1), { least: 78 }); }
   for (const id of Object.keys(GARMENTS)) {
-    const { slot } = GARMENTS[id]; if (LIMB_WEAR[id]) continue;
+    const { slot } = GARMENTS[id]; if (LIMB_WEAR[id] || EYE_WEAR[id]) continue;
     if (MODES[id] || slot === 'outfit') {      // a whole costume, in the pose it strikes: on the build it brings, if it has one
       const b = new Body(undefined, [id]).wear([id]), own = b.base === body.base ? lib : library(new Poser(new Body(undefined, [id])));
       b.set(own.list.find((p) => p.id === (MODES[id]?.pose ?? 'ease')).pose); shots[`wear-${id}`] = shoot(figure(b), from(0.35, 0.08), { least: 60 });

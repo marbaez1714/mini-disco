@@ -6,6 +6,7 @@
 
 import { shaped } from './cuts.js';
 import { hangSkirt } from './drape.js';
+import { EYE_WEAR, eyesOf, tidyEyes } from './eyes.js';
 import { GEAR } from './gear.js';
 import { PACKS } from './gear-packs.js';
 import { LIMB_WEAR, sever, tidyLimbs } from './limbs.js';
@@ -115,6 +116,7 @@ export const GARMENTS = {
     bun: { row: 3, tilt: 55, off: 0, sink: 7, sides: 8, rings: [[1.4, 4], [4.2, 5.7], [7.2, 4.2]], end: 8.8 } },
   ...HAIR_MORE, ...BEARDS,
   ...LIMB_WEAR,                              // no clothes: which limbs a zombie has lost (limbs.js)
+  ...EYE_WEAR,                               // nor these: which way the eyes of a mascot look, and how large they are (eyes.js)
   ...MODES,                                  // last, so their pieces are laid over everything else
 };
 /** What is worn where, in the order the app shows it. */
@@ -135,12 +137,12 @@ const twice = (by, id) => { const { slot, also } = GARMENTS[id]; if (also) delet
 export const tidy = (ids) => {
   let by = {};
   for (const id of Array.isArray(ids) ? ids : []) if (Object.hasOwn(GARMENTS, id)) { const { slot } = GARMENTS[id]; if (slot === 'outfit') by = {}; else delete by.outfit; by[slot] = id; twice(by, id); }
-  tidyLimbs(by, GARMENTS[by.mode]?.limbs);
+  tidyLimbs(by, GARMENTS[by.mode]?.limbs); tidyEyes(by, GARMENTS[by.mode]?.gaze);
   return Object.keys(GARMENTS).filter((id) => by[GARMENTS[id].slot] === id);
 };
 /** The layers to make for these garments, from the outside in, fitted to each other: {name: garment or part of one}. */
 function layers(b, ids) {
-  const L = {}; ids = ids.filter((id) => !GARMENTS[id].limb);
+  const L = {}, gaze = eyesOf(ids); ids = ids.filter((id) => !GARMENTS[id].limb && !EYE_WEAR[id]);
   for (const id of ids) { const { parts, ...g } = GARMENTS[id]; if (!parts) L[id] = g; else for (const [n, p] of Object.entries(parts)) L[`${id}.${n}`] = p.joins ? { ...p, joins: `${id}.${p.joins}` } : p; }
   // hair under a helmet: gone, or trimmed to fit (it is still being worn, so it comes back)
   const hat = Object.values(L).find((g) => g.hides || g.rim);
@@ -152,6 +154,7 @@ function layers(b, ids) {
   }
   // the other modes: what they hide, and what still fits a giant head (see modes.js)
   const mode = ids.find((id) => GARMENTS[id].slot === 'mode'), M = GARMENTS[mode], of = (n) => ids.find((id) => n === id || n.startsWith(id + '.'));
+  if (M?.gaze && gaze) L[`${mode}.head`] = { ...L[`${mode}.head`], gaze };
   if (mode && mode !== 'clown') {
     const covered = { any: ids.some((id) => ['top', 'over', 'bottom'].includes(GARMENTS[id].slot)), top: ids.some((id) => (/^(top|over)$/.test(GARMENTS[id].slot) || id === 'dungarees') && !M.hides?.includes(GARMENTS[id].slot)), bottom: ids.some((id) => (GARMENTS[id].slot === 'bottom' || GARMENTS[id].also === 'bottom') && !M.hides?.includes(GARMENTS[id].slot)), head: ids.some((id) => GARMENTS[id].slot === 'head') };
     for (const n in L) {
