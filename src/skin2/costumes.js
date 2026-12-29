@@ -41,7 +41,7 @@ const CM = 96.57 / 180;                    // app units per cm on the 180 cm man
  * Listed from the outside in: a garment higher up is worn over the ones below it.
  * With `patch` (patches.js) the shape is placed by hand instead. Shoes: `top` height of the opening above the floor, `ease`
  * how far they stand off the foot, `toe` the same in front, `upper` height of the shoe's body from heel to toe, `sole` its
- * thickness, `welt` how far it sticks out, `spring` how far its tip is off the floor, `arch` how far the sole lifts in front of the heel, `vamp` heights on top of the forefoot (tip and sides of the toe cap, front and sides of the instep), `tall` a boot (long legs end just below its top), `shaft` rows of points up the shin. Hair: `rows` of points from the hairline up, one number per direction in `columns`
+ * thickness, `welt` how far it sticks out, `spring` how far its tip is off the floor, `arch` how far the sole lifts in front of the heel, `vamp` heights on top of the forefoot (tip and sides of the toe cap, front and sides of the instep), `tall` a boot (long legs end just below its top), `tucks` they go into it, so it has to stand above them in this list, `shaft` rows of points round the shin, from the top down. Hair: `rows` of points from the hairline up, one number per direction in `columns`
  * (0 the face, 90 the ear, 180 the back): thickness over the skull, or [height above the eyes, distance from the middle of the
  * head, and a direction of its own if need be]. `line`: a hairline of its own, [direction, height]; `pins`: which columns of the
  * first row are corners, sewn to the nearest point of the cut edge. `rise` is how far up each row is (0 hairline, 1 crown), `crown` the thickness there, `least` what a hand leaves of it.
@@ -83,6 +83,7 @@ export const GARMENTS = {
     belt: { top: 11, bottom: 5.5, ease: 2, hang: 0.7, over: 1.4 },
     body: { neck: true, bottom: -6.5, sleeve: 1.88, ease: 2.2, hang: 0.8, flare: 1.2, over: 2, open: [[20, -3], [24, 0.5], [40, 7.5], [52, 8]] },
     tail: { patch: 'skirt', joins: 'body', from: -6.5, leg: 0.8, ease: 3.8, flare: 3.4 } } },
+  wellies: { label: 'Wellies', slot: 'feet', patch: 'shoe', tall: true, tucks: true, top: 38, ease: 2, toe: 1.7, upper: [[0, 9], [0.3, 8.8], [0.54, 7.8], [0.72, 6.4], [1, 5.6]], vamp: [7.4, 8, 10.4, 11], shaft: [[26, 2.2], [14, 2.2]], spring: 0.7, arch: 1.8, sole: 3, welt: 0.9 },
   dungarees: { label: 'Dungarees', slot: 'bottom', parts: {
     straps: { ease: 1.8, hang: 0, over: 1, strap: { front: [[0.62, 1.2], [0.56, 0.95], [0.5, 0.8]], back: [[0.62, 1.2], [0.56, 0.95], [0.26, 0.5], [0.26, 0.3]], wide: 5.4, low: 0.81, backLow: 0.27 } },
     bib: { bottom: 11, ease: 1.8, hang: 0.8, over: 1.2, bib: { high: 0.89, sides: [[0.25, 0.94], [0.6, 0.86], [0.74, 0.78], [0.89, 0.64]] } },
@@ -155,7 +156,7 @@ function layers(b, ids) {
   if (hat) for (const n in L) if (L[n].patch === 'hair' || L[n].strand) { if (hat.hides) delete L[n]; else L[n] = { ...L[n], under: hat.rim, bun: undefined }; }
   // clown mode: its own shoes, a ruff where a collar was, no tiny hat on top of a real one, and only the nose on a helmet
   if (L['clown.nose']) {
-    for (const n of ['shoes', 'boots', 'hoodie.hood', 'jacket.collar', 'coat.collar']) delete L[n];
+    for (const n of ['shoes', 'boots', 'wellies', 'hoodie.hood', 'jacket.collar', 'coat.collar']) delete L[n];
     if (ids.some((id) => GARMENTS[id].slot === 'head')) delete L['clown.hat']; if (hat?.hides) delete L['clown.grin'], delete L['clown.tufts'];
   }
   // the other modes: what they hide, and what still fits a giant head (see modes.js)
@@ -179,9 +180,12 @@ function layers(b, ids) {
     // and what is worn over it ends as far from that edge as it always does
     const up = from - L[n].from; L[n] = { ...L[n], from }; for (const o in L) if (L[o].bottom < 0) L[o] = { ...L[o], bottom: o === joins ? from : L[o].bottom + up };
   }
-  // long legs end just below the top of a tall boot
-  const boot = Object.values(L).find((g) => g.patch === 'shoe' && g.tall);
-  if (boot) for (const n in L) if (L[n].leg > 1) { const k = b.head.calf_l.y, a = b.head.foot_l.y; L[n] = { ...L[n], leg: Math.min(L[n].leg, 1 + (k - (boot.top - 1.5) * CM) / (k - a)) }; }
+  // long legs end just below the top of a tall boot. One that they go into stays below the knee, and a torn leg (`ragged`) runs on into it, or its hem would cross the rim
+  const boot = Object.keys(L).find((n) => L[n].patch === 'shoe' && L[n].tall), k = b.head.calf_l.y, a = b.head.foot_l.y;
+  if (boot) {
+    if (L[boot].tucks) L[boot] = { ...L[boot], top: Math.min(L[boot].top, lerp(a, k, 0.75) / CM) };
+    const { top, tucks } = L[boot]; for (const n in L) if (L[n].leg > 1) { const torn = tucks && L[n].ragged, leg = 1 + (k - (top - 1.5 - (torn || 0)) * CM) / (k - a); L[n] = { ...L[n], leg: torn ? leg : Math.min(L[n].leg, leg), tuck: tucks }; }
+  }
   return L;
 }
 
@@ -342,7 +346,8 @@ function tailor(b, g) {
       const [cx, cz] = m.legAt[s](p[1]), f = (g.flare ?? 0) * CM * smooth(m.crotch, legEnd[s], p[1]), knee = H['calf_' + s].y;
       // down to the knee it narrows with the thigh; from there it falls straight, over the widest part of the calf
       const fall = (dx, dz, r) => (p[1] >= knee ? drape(m.legs[s], p[1], m.crotch - 1, dx, dz, r, g.legHang) : Math.max(drape(m.legs[s], knee, m.crotch - 1, dx, dz, 0, g.legHang), drape(m.legs[s], p[1], knee, dx, dz, r, 1)));
-      push(cx, cz, (dx, dz, r) => fall(dx, dz, r) + e + f, 1);
+      const slim = (r, out) => (g.tuck ? lerp(out, r + e, smooth(knee, legEnd[s], p[1])) : out);                            // going into a boot it closes round the shin
+      push(cx, cz, (dx, dz, r) => slim(r, fall(dx, dz, r) + e + f), 1);
       const gap = 0.7 * CM; if (Math.abs(q[0]) < gap || q[0] * p[0] < 0) q[0] = Math.sign(p[0]) * gap;      // the legs stay two legs
     } else if (p[1] < m.chest) {
       const under = !g.leg ? 0 : smooth(0.05, 0.5, -n[1]) * smooth(m.crotch + 6 * CM, m.crotch, p[1]);          // the underside of the crotch, which only trouser legs cover: a hem above it hangs straight past
@@ -630,7 +635,7 @@ function make(b, worn) {
     const q = fit[on].cloth(p, w, n, hems[on].get(v));
     for (const under of below[on]) {
       if (!(inside[under][v] ??= !(fit[under].edge(p, w)[0] < 0))) continue;
-      const u = place(v, under), d = Math.abs(n[1]) > 0.8 ? n : unit([p[0], 0, p[2] - m.z0]);
+      const u = place(v, under), d = fit[on].out?.(p) ?? (Math.abs(n[1]) > 0.8 ? n : unit([p[0], 0, p[2] - m.z0]));
       const by = (L[on].over ? L[on].over * CM : STEP) - (d[0] * (q[0] - u[0]) + d[1] * (q[1] - u[1]) + d[2] * (q[2] - u[2]));
       if (by > 0) { q[0] += d[0] * by; q[1] += d[1] * by; q[2] += d[2] * by; if (q === p) { skin = null; for (const id of ids) inside[id][v] = undefined; } }      // a patch lies on the skin's own points, and takes them along
     }

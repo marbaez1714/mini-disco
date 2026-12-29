@@ -17,7 +17,7 @@ const COLOURS = {
   coat: '#b59a6b', 'coat.collar': '#97804f', 'coat.belt': '#6b5636', 'coat.buttons': '#6b5636',
   hoodie: '#7a68a6', 'hoodie.hood': '#66558f', 'hoodie.pocket': '#66558f', tshirt: '#cf6a4c', longsleeve: '#4f86b8',
   vest: '#6f9e8c', dungarees: '#31456b', dress: '#b8506e',
-  shorts: '#c0a470', trousers: '#40527c', skirt: '#64406a', shoes: '#4a4f57', 'shoes.sole': '#c9c6bd', boots: '#6b3f2a', 'boots.sole': DARK,
+  shorts: '#c0a470', trousers: '#40527c', skirt: '#64406a', shoes: '#4a4f57', 'shoes.sole': '#c9c6bd', boots: '#6b3f2a', 'boots.sole': DARK, wellies: '#4f6b3f', 'wellies.sole': DARK,
   crop: '#54372a', bob: '#54372a', bun: '#54372a', ponytail: '#54372a', long: '#54372a', afro: '#54372a', mohawk: '#54372a', sweep: '#54372a',
   'clown.nose': '#e0242c', 'clown.grin': '#e0242c', 'clown.tufts': '#f26a1b', 'clown.hat': ['#5b3fa8', '#5b3fa8', '#f2c230', '#3f9b46', '#fbf7ef', '#f2c230'], 'clown.ruff': '#fbf7ef', 'clown.pompoms': ['#e0242c', '#2f8fd8', '#58b947'],
   'clown.cuffs': '#fbf7ef', 'clown.shoes': '#e0242c', 'clown.shoes.sole': '#f2c230', 'clown.toes': ['#e0242c', '#f2c230', '#f2c230', '#2f8fd8'],

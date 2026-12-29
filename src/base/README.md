@@ -46,7 +46,7 @@ The export there is the bare figure at one size (the male standing is 32 mm): no
 
 ## Clothes for the base bodies (`src/skin2/costumes.js`)
 
-Three tops (T-shirt, long sleeves, hoodie), an open jacket, shorts, trousers or a skirt, shoes or ankle boots, three hairstyles, three helmets
+Three tops (T-shirt, long sleeves, hoodie), an open jacket, shorts, trousers or a skirt, shoes, ankle boots or wellies, three hairstyles, three helmets
 and a one-piece hazmat suit, on all three bodies (Clothes in the app, or `?wear=longsleeve,trousers,shoes,bob`). One of each row at a time, in
 any combination; the hazmat suit takes the place of everything else, and taking it off brings the earlier clothes back. A garment is part of
 the body's mesh: the skin is cut along the hems, the covered part is pushed out into cloth, and a ledge joins cloth to skin. So no skin
@@ -109,6 +109,8 @@ body's surface (`face`), so they follow a changed face. Solids with `lump` 200 t
   `BODY=Female node test/costumes-inside.mjs skirt,skirt+boots` (says where the inside of any cloth shows, in every pose; also `Male`, `Heavy`).
   `BODY=Female node test/costumes-through.mjs skirt+shoes` says where leg skin comes out through the skirt.
 - **Boots** are shoes with `tall` and a `shaft`; long trousers end just below their top, so the boot shows.
+- **Wellies** reach up the calf and have `tucks` as well: long legs go into them instead of over them. They stand above the trousers in `GARMENTS`, their rim is level and goes round the shin,
+  and the trouser leg narrows from the knee down to fit inside (`tuck` in `costumes.js`). The rows of a `shaft` go from the top down.
 - **Hood of the hazmat suit** (`patch: 'hood'`): shares its lower edge with the suit (`joins`), so there is no ledge at the neck. Its opening ends on the gas mask's outline
   (`MASK` in `src/skin2/patches.js`, used by both), just under the mask's front, so one runs into the other without a rim.
 

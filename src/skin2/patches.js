@@ -66,15 +66,21 @@ function shin(b, s, y, off) {
   return Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * 2 * Math.PI; return F.to(c[0] + Math.cos(a) * r[0], y, c[1] + Math.sin(a) * r[1]); });
 }
 function shoe(b, g, { hem }) {
+  if (g.tucks) hem = null;                                  // the legs end inside it, not over it
   const F = feet(b), H = b.head, side = (p) => (p[0] >= 0 ? 'l' : 'r'), legs = bones(b, /^(calf|foot)_/);
   const top = (s) => (hem ? hem(s) + 1.5 * CM : g.top * CM);                        // under a trouser leg the shoe goes on up to its hem
+  /** The middle of the leg at height y, as [x, z]: for a low shoe that of the ankle, for one up the calf that of the shin there. */
+  const bone = (s, y) => { const a = H['foot_' + s], c = H['calf_' + s], t = g.tucks ? (y - a.y) / (c.y - a.y) : 0; return t ? [lerp(a.x, c.x, t), lerp(a.z, c.z, t)] : [a.x, a.z]; };
+  const level = (s, y) => (g.tucks ? top(s) : y);                                   // up the calf the rim would show every step of the cut edge: it is laid flat
   return {
     edge: (p, w) => [share(w, legs) > 0.5 ? top(side(p)) - p[1] : -9, 'shoe'],
+    /** Which way it lies over a trouser leg inside it: away from its own shin. */
+    out: g.tucks && ((p) => { const [cx, cz] = bone(side(p), p[1]), x = p[0] - cx, z = p[2] - cz, l = Math.hypot(x, z) || 1; return [x / l, 0, z / l]; }),
     /** The shoe's surface under a trouser hem: the ankle and a little more. */
-    cloth: (p) => { const s = side(p), c = H['foot_' + s], dx = p[0] - c.x, dz = p[2] - c.z, l = Math.hypot(dx, dz) || 1; return [p[0] + (dx / l) * g.ease * CM, hem ? hem(s) : p[1], p[2] + (dz / l) * g.ease * CM]; },
+    cloth: (p) => { const s = side(p), [cx, cz] = bone(s, p[1]), dx = p[0] - cx, dz = p[2] - cz, l = Math.hypot(dx, dz) || 1; return [p[0] + (dx / l) * g.ease * CM, hem ? hem(s) : level(s, p[1]), p[2] + (dz / l) * g.ease * CM]; },
     /** `loop`: the cut edge, in order; `inside`: it is already on the shoe's surface (under a trouser leg). */
     build(loop, { at, add, face, sole, skinAt, inside }) {
-      const s = side(at(loop[0])), f = F[s], len = f.u1 - f.u0, mid = f.from([H['foot_' + s].x, 0, H['foot_' + s].z]);
+      const s = side(at(loop[0])), f = F[s], len = f.u1 - f.u0, [cx, cz] = bone(s, top(s)), mid = f.from([cx, 0, cz]);
       // walk round from the toe, outer side first, whichever way the edge runs; the right foot is the left one mirrored
       const turn = (i) => { const [u, v] = f.from(at(i)); return Math.atan2(v - mid[1], u - mid[0]); }, dir = loop.reduce((t, a, i) => { let d = turn(loop[(i + 1) % loop.length]) - turn(a); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return t + d; }, 0);
       let L = [...loop]; if (dir < 0) L.reverse();
@@ -86,7 +92,7 @@ function shoe(b, g, { hem }) {
         const p = f.to(U, h, m + v * ((hi - lo) / 2 + off * CM)); return add(p, { ...skinAt(p), s: p });
       });
       const rows = [];
-      if (!inside) rows.push(L.map((i) => { const p = at(i), c = H['foot_' + s], dx = p[0] - c.x, dz = p[2] - c.z, l = Math.hypot(dx, dz); const q = [p[0] + (dx / l) * g.ease * CM, p[1] + 0.3 * CM, p[2] + (dz / l) * g.ease * CM]; return add(q, { ...skinAt(p), s: q }); }));
+      if (!inside) rows.push(L.map((i) => { const p = at(i), dx = p[0] - cx, dz = p[2] - cz, l = Math.hypot(dx, dz); const q = [p[0] + (dx / l) * g.ease * CM, level(s, p[1]) + 0.3 * CM, p[2] + (dz / l) * g.ease * CM]; return add(q, { ...skinAt(p), s: q }); }));
       // a boot's shaft: rings round the shin, [height, how far it stands off the leg]
       for (const [h, off] of g.shaft ?? []) if (h * CM < top(s) - 2 * CM) rows.push(shin(b, s, h * CM, off * CM).map((p) => add(p, { ...skinAt(p), s: p })));
       // on top of the forefoot: the toe cap (T, A) is a low box, and the instep (C, B) rises behind it. Further back the rows run on in `upper`
