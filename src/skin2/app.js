@@ -20,7 +20,7 @@ import { FIRST, FLOOR, Painter, STYLES } from './shaders.js';
 import { play, sound } from '../sound.js';
 import { sameShape, SHAPE, tidyShape } from './shape.js';
 import { drive, recipes } from './recipes.js';
-import { varied } from './vary.js';
+import { varied, wayOf } from './vary.js';
 import css from './app.css';
 
 const $ = (id) => document.getElementById(id);
@@ -38,7 +38,7 @@ const body = new Body(), poser = new Poser(body), mesh = body.makeMesh(), plain 
 const own = typeof BAKED_POSES !== 'undefined' && !LBS ? baked(body, BAKED_POSES[LOOK]) : library(poser), STAND = own.stand;      // see build.mjs
 let lib = own;      // the poses of the body in the proportions it has now: see refit
 // each body keeps its own pose (the hip height differs)
-const KEY = 'mini-muster-skin-2-' + LOOK;
+const keyOf = (look) => 'mini-muster-skin-2-' + look, KEY = keyOf(LOOK), FROM_KEY = 'mini-muster-skin-from';      // FROM_KEY: the body a figure comes from, see handOver
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 /** Notes about storage: each is said once, and stays on the stage until it is closed. */
 const told = el('div', { id: 'told', role: 'status' }), tellings = new Set();
@@ -62,11 +62,17 @@ function write(k, v) {
   for (const [k, text] of unwritten) if (!stuck.has(k)) try { localStorage.setItem(k, text); unwritten.delete(k); } catch { /* full, or turned off */ }
   if (unwritten.size) full ??= tell("This browser can't keep your changes: its storage is full or turned off. They will be gone when you close this page."); if (full) full.hidden = !unwritten.size;
 }
+/** Before the page starts again: write all of these ({ key: value }) and whatever is still waiting, or if the browser refuses none of it. */
+function writeAll(entries) {
+  const all = new Map([...unwritten, ...Object.entries(entries).map(([k, v]) => [k, JSON.stringify(v)])]), keys = [...all.keys()], clear = () => { for (const k of keys) localStorage.removeItem(k); }; let was = null;
+  try { if (keys.some((k) => stuck.has(k))) return false; was = keys.map((k) => [k, localStorage.getItem(k)]); clear(); for (const x of all) localStorage.setItem(...x); unwritten.clear(); return true; } catch { /* full, or turned off */ }
+  if (was) try { clear(); for (const [k, text] of was) if (text !== null) localStorage.setItem(k, text); } catch { /* it had room for this before */ } return false;
+}
 /** Can the figure take this pose? It may come from anywhere, so all of it is looked at. */
 const valid = (p) => Array.isArray(p?.root) && p.root.length === 3 && p.root.every((v) => Number.isFinite(v) && Math.abs(v) < 1000) && ['l', 'r'].every((s) => typeof (p.hands?.[s] ?? '') === 'string')
   && body.names.every((n) => { const q = p.q?.[n]; return Array.isArray(q) && q.length === 4 && q.every(Number.isFinite) && Math.abs(Math.hypot(...q) - 1) < 0.1; });
 const PART = "Part of the figure you were making couldn't be read.", saved = recall(KEY, PART, (s) => valid(s.pose));
-let pose = valid(saved?.pose) ? saved.pose : copyPose(STAND), name = saved?.name || 'Figure';
+const named = (s) => (typeof s?.name === 'string' && s.name) || 'Figure'; let pose = valid(saved?.pose) ? saved.pose : copyPose(STAND), name = named(saved);
 body.set(pose);
 if (saved?.shape) refit(saved.shape);
 // clothes: &wear=tshirt,shorts in the address, else the last choice; nothing to start with
@@ -272,7 +278,7 @@ function buttons() { $('undo').disabled = !past.length; $('redo').disabled = !fu
 function store() { write(KEY, { pose, name, shape: body.shape }); syncFigures(); }
 /** The pose each version made by Vary is a version of: the next one starts from there too, so that a pose does not wander off click by click. */
 const plainOf = new WeakMap();
-function show(p, plain) { pose = body.handed.lost ? grounded(p) : p; if (plain) plainOf.set(pose, plain); body.set(pose);      // without a leg it stands on what is left
+function show(p, plain = plainOf.get(p)) { pose = body.handed.lost ? grounded(p) : p; if (plain) plainOf.set(pose, plain); if (wayOf.has(p)) wayOf.set(pose, wayOf.get(p)); body.set(pose);      // without a leg it stands on what is left
   glow(); markPoses(); store(); }
 const now = () => ({ pose, shape: body.shape, wear: body.wearing, under, props: holding });
 const alike = (a, b) => samePose(a.pose, b.pose) && dressed(a) === dressed(b);
@@ -288,11 +294,13 @@ function step(from, to, word) {
   to.push({ ...was, fig: s.fig && { name, id: openId } }); if (s.fig) { name = s.fig.name; $('name').value = name; setOpen(s.fig.id); }
   under = s.under; write(UNDER_KEY, under); setShape(s.shape); if (s.wear.join() !== was.wear.join()) wear(s.wear); hold(s.props); show(s.pose); buttons(); say(word);
 }
-/** Another version of the pose, as vary.js makes them. What the hands hold is not put through the body, unless it was already. */
-function vary() {
-  if (drag || shaping) return; const plain = plainOf.get(pose) ?? pose, crowded = () => { holdAll(body, holding, true); return { ...body.crowded }; }; body.set(plain); const was = crowded();
-  const to = varied(poser, plain, { clear: () => { const now = crowded(); return Object.keys(HANDS).every((s) => was[s] || !now[s]); } }); body.set(pose); propsStale = true;
-  change(() => show(to, plain)); say('Another version of the pose');
+/** Another version of the pose, as vary.js makes them. */
+function vary() { if (drag || shaping) return; const to = version(plainOf.get(pose) ?? pose); change(() => show(...to)); say('Another version of the pose'); }
+/** A version of `plain`, for `show`. What the hands hold is not put through the body, unless it was already. `way`: see vary.js. */
+function version(plain, way) {
+  const crowded = () => { holdAll(body, holding, true); return { ...body.crowded }; }; body.set(plain); const was = crowded();
+  const to = varied(poser, plain, { way, clear: () => { const now = crowded(); return Object.keys(HANDS).every((s) => was[s] || !now[s]); } }); body.set(pose); propsStale = true;
+  return [to, plain];
 }
 /** Nobody sinks through the floor or floats above it. */
 function grounded(p) { return land(body, p); }
@@ -442,11 +450,12 @@ shapeReset.onclick = () => { reproportion({}, 'Proportions reset'); shapeRows.he
 function reproportion(shape, word, from = { pose, shape: body.shape }) {
   const again = sameOn(from.pose); change(() => { setShape(shape); show(again()); }, from.pose, { shape: from.shape }); say(word);
 }
+/** Which of our own poses this is: 'stand', or its id in the library. Nothing for a pose made by hand. */
+const idOf = (p) => (isPose(lib.stand, p) ? 'stand' : lib.list.find((q) => isPose(q.pose, p))?.id);
+/** Our own pose `id` as it is on this body; without one `p`, with the turn of every joint, set on the floor. */
+function onThis(id, p) { const own = id === 'stand' ? lib.stand : lib.list.find((q) => q.id === id)?.pose; return own && !body.handed.lost ? copyPose(own) : grounded(own ?? p); }
 /** This pose for the body as it will be when the answer is called. */
-function sameOn(p) {
-  const stands = isPose(lib.stand, p), i = stands ? -1 : lib.list.findIndex((q) => isPose(q.pose, p));
-  return () => (stands ? copyPose(lib.stand) : i >= 0 ? copyPose(lib.list[i].pose) : grounded(p));
-}
+function sameOn(p) { const id = idOf(p); return () => onThis(id, p); }
 function setShape(shape) {
   if (!sameShape(shape, body.shape) || body.quick) { framed(() => refit(shape)); proxyGeo.setIndex(new THREE.BufferAttribute(body.worn.idx, 1)); proxyPose = proxyAt = null; propsStale = true; fillPoses(); }
   syncShape();
@@ -594,9 +603,11 @@ const unsaved = () => { const n = nowFigure(); return !same({ ...n, name: BLANK.
 /** Change the stored list (read again first: another tab may have added to it). False, and nothing changed, if the browser refuses. */
 function keep(change) {
   const list = change(stored());
-  try { if (stuck.has(FIGS_KEY)) throw new Error('no room'); localStorage.setItem(FIGS_KEY, JSON.stringify(list)); } catch { figNote.textContent = "Couldn't save: this browser's storage is full or turned off."; figPop.open(true); figNote.hidden = false; figNote.scrollIntoView({ block: 'nearest' }); return false; }
+  try { if (stuck.has(FIGS_KEY)) throw new Error('no room'); localStorage.setItem(FIGS_KEY, JSON.stringify(list)); } catch { return refuse('save'); }
   figs = list.filter(readable); return true;
 }
+/** Say in My figures that the browser refused to do this. */
+function refuse(what) { figNote.textContent = `Couldn't ${what}: this browser's storage is full or turned off.`; figPop.open(true); figNote.hidden = false; figNote.scrollIntoView({ block: 'nearest' }); return false; }
 /** A picture of the figure as it stands, framed on everything it wears and holds. */
 function portrait() {
   const yaw = 0.28, c = Math.cos(yaw), s = Math.sin(yaw), lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; body.set(pose);
@@ -619,10 +630,7 @@ function saveFigure(asNew) {
   setOpen(f.id); gone = null; store(); drawFigures(); say(`${name} saved`); return true;
 }
 function openFigure(f) {
-  if (f.look !== LOOK) {      // another body: the page starts again with it, as the Body buttons do
-    write('mini-muster-skin-2-' + f.look, { pose: f.pose, name: f.name, shape: tidyShape(f.shape) }); write(WEAR_KEY, tidy(f.wear)); write(UNDER_KEY, tidy(f.under ?? [])); write(PROPS_KEY, tidyHold(f.props)); setOpen(f.id);
-    return changeBody(f.look);
-  }
+  if (f.look !== LOOK) return layOut(f) ? changeBody(f.look) : refuse(`open ${f.name}`);      // another body: the page starts again with it, as the Body buttons do
   setOpen(f.id ?? null); gone = null; name = f.name; $('name').value = name; under = tidy(f.under ?? []); write(UNDER_KEY, under);
   select(null); setShape(f.shape); wear(f.wear); hold(f.props); past.length = future.length = 0; buttons(); show(copyPose(f.pose)); drawFigures(); figPop.open(false); say(f.id ? `${name} opened` : 'New figure');
 }
@@ -636,11 +644,15 @@ function undelete() { const { f, at } = gone; if (!keep((l) => l.toSpliced(at, 0
 function goTo(f, from) {
   if (f.id && f.id === current()?.id && !unsaved()) return;
   if (!unsaved()) return openFigure(f);
-  const back = f.id && f.id === current()?.id, b = (t, go, cls = 'poseBtn') => { const x = el('button', { className: cls, textContent: t }); x.onclick = () => { figAsk.hidden = true; go(); }; return x; };
-  figAsk.replaceChildren(el('p', { textContent: back ? `Go back to the saved ${f.name}? Your changes since then will be lost.` : current() ? `${name} has changes that aren't saved.` : `${name} isn't saved yet.` }),
-    ...(back ? [b('Go back to saved', () => openFigure(f))] : [b(current() ? 'Save changes first' : 'Save it first', () => { if (saveFigure()) openFigure(f); }, 'poseBtn main'), b("Don't save", () => openFigure(f))]),
-    b('Cancel', () => from?.focus()));
-  figAsk.hidden = false; figAsk.querySelector('button').focus(); figAsk.scrollIntoView({ block: 'nearest' });
+  const back = f.id && f.id === current()?.id;
+  ask(back ? `Go back to the saved ${f.name}? Your changes since then will be lost.` : current() ? `${name} has changes that aren't saved.` : `${name} isn't saved yet.`,
+    ...(back ? [['Go back to saved', () => openFigure(f)]] : [[current() ? 'Save changes first' : 'Save it first', () => { if (saveFigure()) openFigure(f); }, 'poseBtn main'], ["Don't save", () => openFigure(f)]]),
+    ['Cancel', () => from?.focus()]);
+}
+/** Ask something at the top of My figures. `answers`: [what it says, what it does, its class]. */
+function ask(text, ...answers) {
+  figAsk.replaceChildren(el('p', { textContent: text }), ...answers.map(([t, go, className = 'poseBtn']) => { const x = el('button', { className, textContent: t }); x.onclick = () => { figAsk.hidden = true; go(); }; return x; }));
+  figPop.open(true); figAsk.hidden = false; figAsk.querySelector('button').focus(); figAsk.scrollIntoView({ block: 'nearest' });
 }
 // All of them as one JSON file, to keep somewhere else or to open in another browser. A file may come from anyone: only what a figure is made of is taken over from it.
 const FILE = 'mini-muster-figures.json', MADE_BY = 'Mini Muster', figures = (n) => `${n} figure${n === 1 ? '' : 's'}`, isPicture = (x) => typeof x === 'string' && x.startsWith('data:image/');
@@ -736,6 +748,40 @@ lookMenu.addEventListener('keydown', (e) => {
 });
 useLook(new URLSearchParams(location.search).get('style') ?? read(STYLE_KEY) ?? FIRST);
 
+// --- another body: the page starts again with it ---------------------------------------------------------------------------
+function changeBody(id) {
+  const u = new URL(location.href); for (const k of ['look', 'wear', 'props']) u.searchParams.delete(k);
+  try { localStorage.setItem(LOOK_KEY, id); } catch { u.searchParams.set('look', id); }      // storage that is full or turned off: the address says it then
+  if (u.href === location.href) location.reload(); else location.href = u.href;
+}
+/** What it takes to make a pose again on another body. */
+const recipe = (p) => { const plain = plainOf.get(p); return { pose: p, id: idOf(plain ?? p), plain, way: wayOf.get(p) }; };
+/** That pose on this body, for `show`: one of our own as it is here, a version of one much like it was, one made by hand with the turn of every joint. */
+function remade({ pose: p, id, plain, way }) {
+  if (!valid(plain)) return [onThis(id, p)]; const own = onThis(id, plain); if (way?.much > 0 && !isPose(own, plain)) return version(own, way);
+  const same = grounded(p); if (way) wayOf.set(same, way); return [same, own];      // where the pose it is a version of is the same, so is the version
+}
+/** What is on the stand, as this body finds it when it comes back. */
+const left = () => ({ ...recipe(pose), name, shape: body.shape });
+/** Leave the figure for the body that comes next: `arrive` takes it over there. False, and nothing changed, if the browser will not keep all of it. */
+const handOver = () => writeAll({ [KEY]: left(), [WEAR_KEY]: body.wearing, [UNDER_KEY]: under, [PROPS_KEY]: holding, [FROM_KEY]: LOOK });
+/** The same for a saved figure of another body, which is then there just as it was saved. */
+const layOut = (f) => writeAll({ [KEY]: left(), [keyOf(f.look)]: { pose: f.pose, name: f.name, shape: tidyShape(f.shape) }, [WEAR_KEY]: tidy(f.wear), [UNDER_KEY]: tidy(f.under ?? []), [PROPS_KEY]: tidyHold(f.props), [OPEN_KEY]: f.id, [FROM_KEY]: null });
+/** The Body buttons: the same figure on another body. */
+function toBody(id, button) {
+  if (id === LOOK) return; if (handOver() || !unsaved()) return changeBody(id);
+  ask(`This browser can't keep ${name}: its storage is full or turned off. With another body you will lose it.`, ['Change the body', () => changeBody(id)], ['Cancel', () => { figPop.open(false); button.focus(); }]);
+}
+/** Take over the pose and name of the figure that was handed over, if one was. The proportions stay those of this body, and Undo brings back the pose it had itself. A saved figure that was open here
+ *  stays as it was saved: this is a new one, unless it comes back just as it left. */
+function arrive() {
+  const from = read(FROM_KEY); if (!from) return; write(FROM_KEY, null); const f = from !== LOOK && Object.hasOwn(LOOKS, from) && read(keyOf(from)); if (!valid(f?.pose)) return;
+  show(...remade(saved ?? { pose }));      // its own pose, but in the clothes that came along: they may bring another build
+  const was = pose, fig = { name, id: openId }, to = remade(f);
+  change(() => { name = named(f); show(...to); if (current() && (name !== fig.name || !samePose(was, pose))) { setOpen(null); syncFigures(); } }, was, (current() || name !== BLANK.name) && { fig });
+  $('name').value = name;
+}
+
 // --- tabs ---------------------------------------------------------------------------------------------------------------
 const TABS = { figure: 'Body', clothes: 'Clothes', costumes: 'Costumes', props: 'Props', poses: 'Poses' }, TAB_ICONS = {
   figure: '<circle cx="12" cy="6.5" r="3.3"/><path d="M5.5 20.5v-2a6.5 6.5 0 0 1 13 0v2"/>',
@@ -765,17 +811,13 @@ function switcher(key, label, lists) {
   bar.append(...lists.map(([name], i) => el('button', { textContent: name, onclick: () => { open(i); $('body').scrollTop = 0; } }))); open(lists[read(store)] ? read(store) : 0);
   return { nodes: [el('div', { className: 'stick' }, bar), ...boxes], mark: (used) => lists.forEach(([, about], i) => bar.children[i].classList.toggle('used', used(about))) };
 }
-function changeBody(id) {
-  try { localStorage.setItem(LOOK_KEY, id); } catch { /* private window */ }
-  const u = new URL(location.href); for (const k of ['look', 'wear', 'props']) u.searchParams.delete(k); if (u.href === location.href) location.reload(); else location.href = u.href;
-}
 document.head.append(el('style', { textContent: css })); document.body.classList.add('app');
 $('tabs').replaceChildren(...Object.values(tabButtons)); for (const id of ['types', 'sound', 'parts', 'chip']) $(id).hidden = true;
 const heading = (text, ...more) => el('header', {}, el('h2', { textContent: text }), ...more);
 const picks = (label, ...tiles) => el('div', { className: 'picks', role: 'group', ariaLabel: label }, ...tiles);
 { // body
   const groups = { Overall: ['height', 'build'], 'Upper body': ['head', 'shoulders', 'arms', 'hands'], 'Lower body': ['waist', 'hips', 'legs', 'feet'] }, rest = Object.keys(SHAPE).filter((id) => !Object.values(groups).flat().includes(id)); if (rest.length) groups.Other = rest;
-  panes.figure.append(picks('Body', ...Object.keys(LOOKS).map((id) => { const b = press(tile(LOOKS[id].label, 'body-' + id), LOOK === id); b.onclick = () => { if (LOOK === id) return; store(); changeBody(id); }; return b; })),
+  panes.figure.append(picks('Body', ...Object.keys(LOOKS).map((id) => { const b = press(tile(LOOKS[id].label, 'body-' + id), LOOK === id); b.onclick = () => toBody(id, b); return b; })),
     heading('Proportions', shapeReset), el('div', { className: 'shape' }, ...Object.entries(groups).flatMap(([label, ids]) => [el('h3', { textContent: label }), ...ids.map((id) => shapeRows[id].row)])));
 }
 { // clothes, and the costumes on a tab of their own; a slot that is new and not named here goes with the last list
@@ -909,7 +951,7 @@ function tick(now) {
   if (!moving()) { const off = awayFromFront(); if ($('front').hidden === off) $('front').hidden = !off; }      // only there when it does something
 }
 if (lib !== own) fillPoses();
-syncShape(); show(pose); buttons(); markPoses(); markWear(); markProps(); resize(); toFront(); Object.assign(view, goal); requestAnimationFrame(tick);
+syncShape(); show(pose); arrive(); buttons(); markPoses(); markWear(); markProps(); resize(); toFront(); Object.assign(view, goal); requestAnimationFrame(tick);
 if ('requestIdleCallback' in window) requestIdleCallback(loadMaker); else setTimeout(loadMaker, 1500);
 
 /** Draw a pose from a given side into an image (for the docs and the reviews): no handles, framed on the body. */
@@ -937,8 +979,8 @@ window.skinMuster = {
 };
 // Everything a user can do here, as JSON: see control.js, and AGENTS.md for how to use it.
 window.muster = control({
-  $, body, poser, view, goal, past, future, BLANK, tabs: Object.keys(TABS), valid, isPose, sameOn, plainOf: (p) => plainOf.get(p), change, commit, show, store, select, land: grounded, posed, ringAxis, toScreen, tall, snap, toFront, whole, NEAR,
-  reproportion, setShape, wear, dressUp, hold, gripFor, armless, honk, useHand, openTab, changeBody, unsaved, current, saveFigure, openFigure, deleteFigure, undelete, openPrint, closePrint, build,
+  $, body, poser, view, goal, past, future, BLANK, tabs: Object.keys(TABS), valid, isPose, sameOn, plainOf: (p) => plainOf.get(p), change, commit, show, select, land: grounded, posed, ringAxis, toScreen, tall, snap, toFront, whole, NEAR,
+  reproportion, setShape, wear, dressUp, hold, gripFor, armless, honk, useHand, openTab, handOver, layOut, changeBody, unsaved, current, saveFigure, openFigure, deleteFigure, undelete, openPrint, closePrint, build,
   setUnder: (ids) => write(UNDER_KEY, under = ids), wearButton: (id) => wearButtons.find((b) => b.garment === id), lookButton: (id) => lookButtons.find((b) => b.look === id),
   fileText, openFile, toViewer: () => camera.getWorldDirection(V()).negate(), refresh: () => { still = false; redraw = true; }, settleProps: () => { if (body.stale || propsStale) drawProps(); },
   get pose() { return pose; }, get name() { return name; }, get lib() { return lib; }, get holding() { return holding; }, get under() { return under; }, get hand() { return hand; }, get tab() { return tab; }, get figs() { return figs; }, get gone() { return gone; },

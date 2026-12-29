@@ -13,6 +13,7 @@ import { HANDS, heldAs, PROPS } from './props.js';
 import { STYLES } from './shaders.js';
 import { SHAPE, tidyShape } from './shape.js';
 import { LOOK, LOOKS } from './body.js';
+import { dice } from './vary.js';
 
 /** What every command does and takes. A command without an entry here does not exist. */
 export const HELP = {
@@ -21,7 +22,7 @@ export const HELP = {
   catalogue: 'Every id there is: bodies, poses, garments, props with their grips, looks, handles, parts, sliders. {"catalogue": "props"} gives one list.',
   help: 'This list, or {"help": "drag"} for one command.',
   expect: 'Fail unless the state has these values: {"expect": {"pose": "walk", "wear": ["tshirt"], "undo": {">": 0}, "last": {"solid": true}}}. `last` is the answer of the step before. Lists match in any order.',
-  body: `Another body: ${Object.keys(LOOKS).join(', ')}. The page starts again with it.`,
+  body: `Another body: ${Object.keys(LOOKS).join(', ')}. The figure goes along: its pose as it is on that body, name, clothes and props. Proportions stay with each body, and Undo brings back the pose that body had before. The page starts again with it.`,
   name: 'Name the figure: {"name": "Wizard"}.',
   shape: 'Proportions in percent: {"shape": {"legs": 110}}. The others stay; {"shape": null} resets them all.',
   wear: 'Exactly these clothes, as one undo step: {"wear": ["tshirt", "trousers"]}; [] for none.',
@@ -91,10 +92,7 @@ export function differences(want, got, at = '') {
 /** `app`: what app.js lets this file use, live. */
 export function control(app) {
   const { $, body, poser } = app, random = Math.random, frame = () => new Promise((r) => { const t = setTimeout(r, 100); requestAnimationFrame(() => { clearTimeout(t); r(); }); });
-  const seeded = (x) => {
-    if (x === null) { Math.random = random; return; } let a = x >>> 0;
-    Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  };
+  const seeded = (x) => { Math.random = x === null ? random : dice(x); };
   const SEED = 'mini-muster-seed'; try { const x = sessionStorage.getItem(SEED); if (x !== null) seeded(+x); } catch { /* private window */ }      // another body starts the page again
   let last = null;      // the answer of the step before, for expect
   /** Wait until the picture has caught up: the camera at once, the rest when nothing moves any more. */
@@ -127,7 +125,7 @@ export function control(app) {
   const dropped = (ids) => { const d = [...new Set(ids)].filter((id) => !body.wearing.includes(id)); return d.length ? { dropped: d } : {}; };
   const restart = (go, more) => { setTimeout(go, 30); return { reload: true, ...more }; };      // the answer goes out first
   const lose = (discard, what) => { if (app.unsaved() && !discard) fail(`The figure on the stand is not saved. Save it first, or {"${what}": {${what === 'open' ? '"figure": ..., ' : ''}"discard": true}}`); };
-  function openIt(f) { if (f.look !== LOOK) return restart(() => app.openFigure(f)); app.openFigure(f); return { name: app.name }; }
+  function openIt(f) { if (f.look !== LOOK) { if (!app.layOut(f)) fail(`Couldn't open ${f.name}: this browser's storage is full or turned off`); return restart(() => app.changeBody(f.look)); } app.openFigure(f); return { name: app.name }; }
 
   function state() {
     const p = app.pose, off = app.plainOf(p), now = app.current(), limbs = limbsOf(body.wearing);
@@ -177,7 +175,7 @@ export function control(app) {
     },
     catalogue, help: (x) => (x === undefined ? HELP : HELP[oneOf(x, Object.keys(HELP), 'command')]),
     expect(x) { if (!isObject(x)) fail('expect needs an object'); const d = differences(x, { ...state(), last }); if (d.length) fail(`Expected something else: ${d.join('; ')}`); },
-    body(x, more) { main(); oneOf(x, Object.keys(LOOKS), 'body'); if (x === LOOK) return {}; app.store(); return restart(() => app.changeBody(x), more); },
+    body(x, more) { main(); oneOf(x, Object.keys(LOOKS), 'body'); if (x === LOOK) return {}; if (!app.handOver() && app.unsaved()) fail("This browser can't keep the figure on the stand: its storage is full or turned off, so it would be lost with another body"); return restart(() => app.changeBody(x), more); },
     name(x) { if (typeof x !== 'string' || !x.trim() || x.length > $('name').maxLength) fail(`A name is a text of 1 to ${$('name').maxLength} letters, not ${quote(x)}`); $('name').value = x; $('name').onchange(); return { name: app.name }; },
     shape(x) { main(); app.reproportion(x === null ? {} : tidyShape({ ...body.shape, ...shaped(x) }), x === null ? 'Proportions reset' : 'Reshaped'); return { shape: { ...body.shape } }; },
     wear(x) { main(); const ids = worn(x); app.change(() => app.dressUp(ids)); return { wear: [...body.wearing], ...dropped(ids) }; },
