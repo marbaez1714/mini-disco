@@ -83,6 +83,16 @@ const PARTS = {
     const mine = join(out, 'mini-muster-figures.json'), until = async (what) => { for (let i = 0; i < 100 && !(await what()); i++) await new Promise((r) => setTimeout(r, 50)); }; rmSync(mine, { force: true }); await app.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: out }); await go({ click: 'My figures' }, { click: 'Save to file' }); await until(() => existsSync(mine)); await go('reset');
     const { root } = await app.send('DOM.getDocument'), { nodeId } = await app.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#figFile' }); await app.send('DOM.setFileInputFiles', { nodeId, files: [mine] }); await until(async () => (await names()).length); assert.deepEqual(await names(), ['Plain']);
   },
+  async 'graphics that go away'(app) {
+    const go = good(app), until = async (what) => { for (let i = 0; i < 100; i++) { if (await what()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; }, seen = async () => (await app.send('Page.captureScreenshot', { format: 'png' })).data.length;      // not `screenshot`: that has it drawn again
+    // taken away and given back: the figure is drawn again by itself. An empty stage makes a much smaller picture
+    await go({ wear: ['tshirt', 'trousers'] }, { save: 'One' }, 'where'); const full = await seen(), shows = (n) => Math.abs(n - full) < full * 0.02;
+    await app.evaluate(`window.graphics = document.getElementById('view').getContext('webgl2').getExtension('WEBGL_lose_context'); graphics.loseContext()`); assert.ok(await until(async () => (await seen()) < full / 2), 'the graphics did not go away'); await app.evaluate('graphics.restoreContext()'); assert.ok(await until(async () => shows(await seen())), 'the figure did not come back'); assert.deepEqual(app.errors, []);
+    // none at all: only the message, no buttons that do nothing, and what is stored stays as it is
+    const all = () => app.evaluate('JSON.stringify(Object.entries(localStorage).sort())'), stored = await all(); await app.send('Page.addScriptToEvaluateOnNewDocument', { source: 'HTMLCanvasElement.prototype.getContext = () => null;' }); await app.send('Page.reload');
+    assert.ok(await until(() => app.evaluate(`document.readyState === 'complete' && !window.muster && !!document.getElementById('nogl')?.checkVisibility()`)), 'no message'); assert.deepEqual(await app.evaluate(`[document.elementFromPoint(1100, 740).closest('#nogl') !== null, [...document.querySelectorAll('button, input')].filter((b) => !b.closest('[inert]')).length]`), [true, 0]);
+    assert.equal(await all(), stored); assert.match(app.errors.splice(0).join(), /Error creating WebGL context/);
+  },
   async 'damaged and full storage'(app) {
     const go = good(app), no = refused(app), notes = async (...c) => (await go(...c, 'state')).at(-1).notes;
     // text that cannot be read is moved to a key of its own before anything is written there, each time to a new one, and the app says so once

@@ -88,7 +88,8 @@ function rebuilt() { poser.measure(); lib = Object.keys(body.shape).length || bo
 
 // --- scene (the same bench and turntable as the classic app) ------------------------------------------------------
 const canvas = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch (e) { $('nogl').hidden = false; $('stage').inert = $('panel').inert = true; throw e; }      // without 3D graphics there is only the message
+canvas.addEventListener('webglcontextrestored', () => { redraw = true; });      // the browser may take the graphics away for a while
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;      // shadows only change when the figure does: see tick
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#3e6b6a'); scene.fog = new THREE.Fog('#3e6b6a', 330, 620);
 scene.add(new THREE.HemisphereLight('#f4fbff', '#6d8f86', 2.0));
