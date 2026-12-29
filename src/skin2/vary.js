@@ -11,7 +11,7 @@ const SPINE = ['spine_01', 'spine_02', 'spine_03'], TRUNK = ['pelvis', ...SPINE,
  *  how many more points of a bone's skin than before may be inside the body, and how much further round (degrees) an arm or leg may be turned than it was. */
 const FLOOR = 0.7, HAND = 1.1, TOUCH = 1.9, MISS = 0.25, UNDER = 0.35, MORE = 2, TURN = 40;
 /** How strong each try is, next to the amounts in `shift`. */
-const TRIES = [2.1, 2.1, 2.1, 1.9, 1.9, 1.7, 1.7, 1.5, 1.5, 1.3, 1.3, 1.1, 1, 0.8, 0.8, 0.65, 0.5, 0.5, 0.35, 0.25, 0.15];
+const TRIES = [2.1, 2.1, 2.1, 1.9, 1.9, 1.7, 1.7, 1.5, 1.5, 1.3, 1.3, 1.1, 1, 0.8, 0.8, 0.65, 0.5, 0.5, 0.35, 0.25, 0.15], AGAIN = [1, 0.85, 0.7, 0.55, 0.4, 0.25];
 
 /** What of the body, as it is posed now, rests on what. */
 export function contacts(poser) {
@@ -85,16 +85,23 @@ export function buried(body, P = body.skin()) {
   return by;
 }
 
-/** Another version of `pose`, standing on the floor. `clear()`: asked with the body in the new pose, whether that will do for what else is in it (props). */
-export function varied(poser, pose, { random = Math.random, clear = () => true } = {}) {
-  const { body } = poser; body.set(pose); const touch = contacts(poser), was = buried(body), from = remember(poser, touch); let r;
-  for (const much of TRIES) {
-    const off = () => (random() < 0.5 ? -1 : 1) * (0.3 + 0.7 * random()) * much;      // never next to nothing
-    body.set(pose); const miss = shift(poser, touch, from, off, random); body.update();
+/** Random numbers from a seed: the same seed always gives the same ones. */
+export function dice(seed) {
+  let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+/** How each version came about: { much, seed }. */
+export const wayOf = new WeakMap();
+/** Another version of `pose`, standing on the floor. `clear()`: asked with the body in the new pose, whether that will do for what else is in it (props). `way`: how an earlier version came
+ *  about (wayOf), to get the same one again, or on another body the same changes to the pose as it is there: milder if they will not do there (AGAIN), and only then others. */
+export function varied(poser, pose, { random = Math.random, clear = () => true, way } = {}) {
+  if (way) random = dice(way.seed); const seed = () => Math.floor(random() * 2 ** 32), { body } = poser; body.set(pose); const touch = contacts(poser), was = buried(body), from = remember(poser, touch); let r;
+  for (const now of [...(way ? AGAIN.map((k) => ({ much: way.much * k, seed: way.seed })) : []), ...TRIES.map((much) => ({ much, seed: seed() }))]) {
+    const next = dice(now.seed), off = () => (next() < 0.5 ? -1 : 1) * (0.3 + 0.7 * next()) * now.much;      // never next to nothing
+    body.set(pose); const miss = shift(poser, touch, from, off, next); body.update();
     if (miss > MISS || wrung(poser, from.turned)) continue;
     const low = body.lowest(); if (low < -UNDER) continue;
     if (Object.entries(buried(body)).some(([n, k]) => k > (was[n] ?? 0) + MORE)) continue;
-    body.bones.pelvis.position.y -= low; body.update(); r = body.get(); if (clear()) return r;
+    body.bones.pelvis.position.y -= low; body.update(); r = body.get(); wayOf.set(r, now.seed === way?.seed ? way : now); if (clear()) return r;
   }
   return r ?? body.set(pose).get();
 }

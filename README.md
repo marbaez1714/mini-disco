@@ -10,6 +10,9 @@ name, keep as many figures as you like, each with its name, body, proportions, p
 and clearing the browser's data deletes them. Under My figures, Save to file puts them all in one JSON file and Open file adds the figures of such a file to those already there: it never changes or removes any, and what is
 there already is not added twice. If the text in the browser is ever damaged it is moved to `mini-muster-figures-damaged` and the app says so; nothing is written over it.
 
+Another body takes the figure along: its pose as it is on that body, its name, clothes and props. Proportions stay with each body. Undo brings back the pose that body had before. A saved figure
+that was open stays as it was saved, and the one on the other body starts as a new figure.
+
 Shuffle makes a random figure on the same body: a varied pose (see Vary below), clothes and props. How often each kind of clothing turns up is in `ODDS` in `app.js`. If a saved figure
 is open, it stays as it was saved and the shuffled one starts as a new figure. Undo and Redo cover poses, proportions, clothes, props and Shuffle.
 
@@ -49,6 +52,7 @@ Ten sliders under Body, in percent of the body's own size: `SHAPE` in `src/skin2
 - The bare body is reshaped at rest and everything else (clothes, hair, helmets, grips, poses) is made again on it. While a slider moves, the figure as it is
   dressed is only stretched along (`body.reshape(shape, true)`); it is fitted properly when the slider is let go.
 - A pose from the library is worked out again for the new body, so hands stay on hips. A pose made by dragging keeps the turn of every joint instead.
+  The same goes for a figure that moves to another body (`handOver` and `arrive` in `app.js`); a version made by Vary gets the same changes there (`way` in `vary.js`).
 - A library pose can give each empty hand a shape (`.hands({ l: 'fist', r: 'point' })` in `library.js`: `flat`, `fist` or `point`; relaxed without one). It is kept with the pose (`pose.hands`), and a prop takes its place.
 - Poses fit themselves to the body: `lean` puts a hand flat on the floor, `knees` both knees, and `fit` moves one thing until it touches (`kit.js`).
 - `BODY=Male node test/turned.mjs` checks that no arm or leg is turned back to front, in the library's poses and in versions that Vary makes. `kick` keeps the kneecap of a straight leg in front by itself.

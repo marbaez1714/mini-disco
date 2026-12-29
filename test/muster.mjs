@@ -1,6 +1,6 @@
 // node test/muster.mjs   (needs Chrome or Edge)
 // The JSON control of the app (muster.mjs, src/skin2/control.js) against the real app in a browser: every command there is does what it says, what is wrong is refused
-// with a reason and changes nothing, and the page reports no errors. Five browsers side by side.
+// with a reason and changes nothing, and the page reports no errors. Side by side, each part in a browser of its own.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -102,6 +102,24 @@ const PARTS = {
     await go({ figure: { wear: ['tshirt', 'trousers'], props: { l: 'mug' }, shape: { build: 110 }, pose: 'sit' } }, { expect: { undo: 0 + 1, wear: ['tshirt', 'trousers'], shape: { build: 110 }, pose: 'sit' } });
     await no({ figure: { pose: 'walk', shape: { build: 500 } } }, /from 80 to 130/); await no({ figure: { hat: 1 } }, /field of figure/);
   },
+  async 'the same figure on another body'(app) {
+    const go = good(app), no = refused(app), now = async () => { const [f, s] = await go('figure', 'state'); return { ...s, q: f.pose.q }; }, SHAPES = { Male: {}, Female: { legs: 110 }, Heavy: {} }, left = {};
+    const alike = (a, b, what) => { assert.deepEqual([a.name, a.pose, a.varied, a.lowest], [b.name, b.pose, b.varied, 0], what); if (a.pose === 'custom') for (const k in a.q) a.q[k].forEach((v, i) => assert.ok(Math.abs(v - b.q[k][i]) < 1e-5, `${what}: ${k} is turned`)); };
+    // from every body to every other: one of our poses, a version of one and one made by hand, in clothes, in costumes with a build of their own and with limbs gone. Undo gives what that body had itself. A saved figure
+    // (the first) stays as it was saved: what goes to another body, or comes from one, is a new one
+    const byHand = ['stand', { drag: { handle: 'hips', by: [2, -6, 0] } }, { drag: { handle: 'hand_l', by: [8, 15, 6] } }, { turn: { part: 'head', by: 25 } }];
+    for (const [to, wear, ...make] of [['Female', ['tshirt', 'trousers'], { pose: 'walk' }, 'save'], ['Heavy', ['tshirt', 'skirt'], { pose: 'ease' }, 'vary'], ['Male', ['baby'], { pose: 'sit' }], ['Heavy', ['waifu'], ...byHand], ['Female', ['tshirt'], ...byHand], ['Male', ['zombie', 'shorts', 'leg_r-none', 'arm_l-half'], { pose: 'walk' }, 'vary']]) {
+      const [{ body }] = await go('state'), what = `${body} to ${to}`; await go({ figure: { name: what, wear, props: { r: 'mug' }, shape: SHAPES[body] } }, ...make); const mine = (left[body] = await now()), own = left[to] ?? { name: what, pose: 'stand', varied: false, open: null }; await go({ body: to }); const here = await now(), [stl] = await go('export');
+      alike(here, mine, what); assert.deepEqual([here.body, here.shape, here.wear, here.props, here.undo, here.open], [to, own.shape ?? {}, mine.wear, mine.props, 1, null], what); assert.ok(stl.solid && stl.pieces === 1, `${what}: ${stl.pieces} pieces`); await go('undo'); const was = await now(); alike(was, own, `${what}, undone`); assert.equal(was.open, own.open, what); await go('redo'); alike(await now(), mine, `${what}, redone`);
+    }
+    // back again without a change it is still the saved one
+    await go({ save: 'Kept' }); const kept = await at(app, FIGURES); await go({ body: 'Female' }, { expect: { name: 'Kept', open: null, unsaved: true } }, { body: 'Male' }, { expect: { open: 'Kept', unsaved: false, undo: 0 } }); assert.equal(await at(app, FIGURES), kept);
+    // no room to keep it: it asks first
+    await go({ figure: { wear: ['jacket'], pose: 'walk' } }); await fill(app); await go({ add: ['tshirt', 'trousers'] }); await no({ body: 'Heavy' }, /can't keep/); await go({ tab: 'figure' }, { click: 'Heavyweight' }, { click: 'Cancel' }, { expect: { body: 'Male', pose: 'walk', wear: ['jacket', 'tshirt', 'trousers'] } }, { click: 'Heavyweight' });
+    await app.evaluate(`setTimeout(() => document.querySelector('.ask button').click(), 50)`); for (let i = 0; i < 100 && !(await app.evaluate(`location.search === '?look=Heavy' && !!window.muster`).catch(() => false)); i++) await new Promise((r) => setTimeout(r, 50)); await go({ expect: { body: 'Heavy' } });
+    // nor to open one of another body: nothing changes then
+    await fill(app); await no({ open: { figure: 'Kept', discard: true } }, /storage is full/); await app.evaluate(`localStorage.removeItem('filler')`); await go({ open: { figure: 'Kept', discard: true } }, { expect: { body: 'Male', name: 'Kept', open: 'Kept', unsaved: false } });
+  },
   async 'figures as files'(app) {
     const go = good(app), no = refused(app), names = async () => (await go('state'))[0].figures, all = async (...list) => { const out = []; for (const n of list) out.push(bare((await go({ open: { figure: n, discard: true } }, 'figure')).at(-1))); return out; };
     // three bodies, one figure with a costume, props and proportions of its own, one with clothes under a suit: from the file each is the same as before
@@ -139,6 +157,8 @@ const PARTS = {
     await go({ save: 'One' }); const text = (await at(app, FIGURES)).slice(0, -30); await put(app, FIGURES, text); const [said, ...more] = await notes('reload'); assert.match(said, /saved figures couldn't be read/); assert.deepEqual(more, []);
     await go({ save: 'Two' }, 'reload', { expect: { notes: [], figures: ['Two'] } }); assert.equal(await at(app, `${FIGURES}-damaged`), text); await put(app, FIGURES, '{"no":"list"}'); await go('reload', { save: 'Three' }); assert.equal(await at(app, `${FIGURES}-damaged`), text); assert.equal(await at(app, `${FIGURES}-damaged-2`), '{"no":"list"}');
     for (const [k, bad] of [['mini-muster-skin-2-Male', '{"pose":{"root":[0,'], ['mini-muster-skin-2-Male', '{"pose":{"root":[0,50,0],"q":{"pelvis":"abcd"}}}'], ['mini-muster-skin-wear', '["tshirt'], ['mini-muster-skin-props', '{"l":']]) { await go('reset'); await put(app, k, bad); assert.match((await notes('reload')).join(), /^Part of the figure you were making couldn't be read[^,]*$/); assert.equal(await at(app, `${k}-damaged`), bad); }
+    // a name that is not text
+    await go('reset'); await app.evaluate(`localStorage.setItem('mini-muster-skin-2-Male', JSON.stringify({ ...JSON.parse(localStorage.getItem('mini-muster-skin-2-Male')), name: 5 }))`); await go('reload', { expect: { name: 'Figure' } }, 'export');
     // no room: one note however much is changed, none once there is room again, and then everything is kept after all
     await go('reset', { add: 'tshirt' }); await fill(app); assert.match((await notes({ add: 'jacket' })).join(), /^This browser can't keep your changes[^,]*$/); assert.equal((await notes({ add: 'trousers' }, { hold: { r: 'mug' } }, { pose: 'walk' })).length, 1); await no('save', /storage is full/);
     await app.evaluate(`localStorage.removeItem('filler')`); await go({ name: 'Kept' }, { expect: { notes: [] } }, 'reload', { expect: { name: 'Kept', wear: ['jacket', 'tshirt', 'trousers'], pose: 'walk', props: { r: 'mug:handle' } } });
