@@ -125,6 +125,7 @@ What still reaches the floor is cut flat there (a few millimetres at most); wher
 - The jacket's collar is left out over a hoodie: the hood lies over the jacket.
 - Check them with `BODY=Male node test/gear.mjs`: change of shape, what the floor takes off, and how deep hands and shoulders go in.
 - Baseball cap, beanie, cowboy hat, wizard hat, knight's helmet, chef's hat and glasses are in `src/skin2/gear-hats.js`. Glasses have a slot of their own (`eyes`), so they go with any hat. Free brims are 4.5 cm thick (`THICK`).
+- Sombrero, viking helmet, crown, propeller cap, saucepan and traffic cone are in `src/skin2/gear-hats-wild.js`, built with the shapes of `gear-hats.js`.
 - To add one, write a function in `gear.js` that returns closed meshes, add it to `GEAR`, and name it in a `GARMENTS` entry with `slot: 'head'`.
 
 Loose cloth gives way under a resting hand (`pressCloth`) and is pressed flat on the floor. Poses and the floor are always worked out on the bare
