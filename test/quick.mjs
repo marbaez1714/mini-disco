@@ -1,7 +1,7 @@
 // npm test   (or node test/quick.mjs; --no-commands leaves out test/muster.mjs, for where that runs by itself)
 // The app as people use it, in about a minute, on each of the three bodies: a few outfits, poses and props export as one closed piece, and so do some shuffled
 // figures; and every command of the app works (test/muster.mjs). The last two need Chrome or Edge and are skipped without. It only runs the other tests on a few
-// things each, side by side: after a change to one part, run the test of that part in full (see README.md). Exit code 1 if anything is wrong.
+// things each, side by side: after a change to one part, run the test of that part in full (see DEVELOPMENT.md). Exit code 1 if anything is wrong.
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
