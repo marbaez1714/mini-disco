@@ -1,0 +1,69 @@
+# Tests the app and puts it on GitHub Pages, on every push to main. If a test fails, what is online stays as it is.
+# The commands are tested on a machine of their own: with 4 processors and no graphics card, all the tests on one take too long.
+# Needs once: Settings, Pages, Source: GitHub Actions. The actions are pinned to a commit, so that a changed tag cannot bring in other code.
+name: Test and publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: npm test without the commands, with nothing skipped
+        shell: bash
+        run: |
+          npm test -- --no-commands | tee test.log
+          ! grep '^skipped' test.log
+      - name: Collect what goes online
+        run: |
+          mkdir _site
+          cp dist/mini-muster.html _site/index.html
+          cp src/preview.png LICENSE.md LICENSE-FIGURES.txt THIRD-PARTY-NOTICES.txt _site/
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+
+  commands:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: node test/muster.mjs
+
+  publish:
+    needs: [test, commands]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

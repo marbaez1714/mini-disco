@@ -51,6 +51,8 @@
 #helpPanel dl{margin:0}
 #helpPanel dt{font-weight:700;margin-top:12px}
 #helpPanel dd{margin:0;color:var(--quiet)}
+#helpPanel p{display:flex;flex-wrap:wrap;gap:4px 18px;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+#helpPanel a{color:inherit}
 
 /* Panel */
 .app #tabs{grid-template-columns:repeat(5,1fr);background:none;border-bottom:1px solid var(--line);padding:6px 8px 0;gap:0}

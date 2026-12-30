@@ -857,7 +857,8 @@ const helpButton = el('button', { id: 'help', title: 'How it works', ariaLabel: 
   ['White dots', 'Drag one to move a hand, a foot, the head or the hips.'], ['Gold dots', 'Drag one to swing an elbow or a knee.'],
   ['Click a body part', 'It gets a ring. Drag the gold knob on the ring to turn the part. Look from another side to turn it another way; for the head, neck and hips pick Turn, Nod or Tilt.'],
   ['Looking round', 'Drag the background to go round the figure. Scroll or pinch to zoom in on a spot; two fingers also move the view. Front view shows the whole figure again.'], ['Vary', 'Holds the pose differently: another lean, look, stance and arms. Each click gives a new version of the same pose.'], ['Eyes', 'Shows while a mascot costume with goofy eyes is on. Each click gives it other ones.'], ['Undo', 'Ctrl+Z takes back anything, also Shuffle.'],
-].flatMap(([t, d]) => [el('dt', { textContent: t }), el('dd', { textContent: d })])));
+].flatMap(([t, d]) => [el('dt', { textContent: t }), el('dd', { textContent: d })])),
+  el('p', {}, ...[['Source code and licenses', ''], ['Report a problem', '/issues']].map(([textContent, page]) => el('a', { textContent, href: `https://github.com/marbaez1714/mini-disco${page}`, target: '_blank', rel: 'noopener' }))));
 popUp(helpButton, helpPanel);
 $('title').querySelector('label').innerHTML = `${icon('<path d="M4.5 19.5 5.6 15 16 4.6l3.4 3.4L9 18.4ZM14 6.6l3.4 3.4"/>')}<span>Name</span>`;
 $('title').replaceChildren(el('div', { id: 'named' }, $('name'), $('title').querySelector('label')), el('div', { id: 'files' }, figSave, figButton)); $('title').after(figPanel);

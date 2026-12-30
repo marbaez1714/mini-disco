@@ -1,8 +1,9 @@
 // node test/muster.mjs   (needs Chrome or Edge)
 // The JSON control of the app (muster.mjs, src/skin2/control.js) against the real app in a browser: every command there is does what it says, what is wrong is refused
-// with a reason and changes nothing, and the page reports no errors. Side by side, each part in a browser of its own.
+// with a reason and changes nothing, and the page reports no errors. Side by side, each part in a browser of its own, but no more of them at once than half the processors.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { HELP } from '../src/skin2/control.js';
 import { end, open, OUTSIDE } from '../muster.mjs';
@@ -191,8 +192,9 @@ const PARTS = {
     await app.evaluate(`localStorage.removeItem('filler')`); await go({ save: 'Four' }, { expect: { figures: ['Four'] } }); assert.equal((await at(app, `${FIGURES}-damaged`)).length, long.length);
   },
 };
-await Promise.all(Object.entries(PARTS).map(async ([what, test]) => {
+const todo = Object.entries(PARTS), check = async ([what, test]) => {
   const t = performance.now(); let app; try { app = await open({ out }); await test(app); assert.deepEqual(app.errors, []); console.log(`${what}: fine (${((performance.now() - t) / 1000).toFixed(0)} s)`); } catch (e) { bad++; console.log(`  PROBLEM ${what}:`, e.stack); } finally { await app?.close(); }
-}));
+};
+await Promise.all(Array.from({ length: Math.max(2, availableParallelism() >> 1) }, async () => { while (todo.length) await check(todo.shift()); }));
 const missed = [...Object.keys(HELP), ...Object.keys(OUTSIDE)].filter((c) => !used.has(c)); if (missed.length) { bad++; console.log('  PROBLEM never tried:', missed.join(', ')); }
 console.log(bad ? `${bad} PROBLEMS` : `all ${used.size} commands work`); process.exitCode = bad ? 1 : 0; end();

@@ -47,6 +47,15 @@ the test of that part, named in its section below. `npm run test:classic` checks
 | `src/skin2/` | The app: `app.js` (screen, posing, export), `app.css` (its looks, on top of `src/style.css`, which it shares with the classic app), `bake-pictures.mjs` (the pictures on the buttons), `body.js` (the bodies and skinning), `shape.js` (body proportions), `bend.js` (joints bend without creases), `tree.js` (finds the nearest bit of skin quickly), `fit.js` (makes room for helmets and knee pads), `colours.js` (one plain colour per part, on screen only), `shaders.js` (the looks: Painted, Comic, Resin and so on), `drag.js` (dragging the dots, and turning a body part with the grip on its ring), `library.js` and `kit.js` (the poses), `vary.js` (variations of a pose), `props.js` (what the hands hold), `ways.js` (where a prop lies in the hand), `grip.js` (works out the fingers and thumb of each hold), `web.js` (the webbing that joins hand and prop), `looks/` (body data) |
 | `src/base/bases/` | Where the bodies and their bones are made in Blender, see `src/base/README.md`. The Blender scripts and most working pictures it names are not in the public repository; the finished bodies are in `src/skin2/looks/` |
 
+### Putting it online
+
+Every push to `main` runs `.github/workflows/publish.yml`: it builds the page, runs `npm test` and, if all is fine, puts the page, the preview picture and the licenses on GitHub Pages. In the repository's
+settings, Pages must have GitHub Actions as its source.
+
+- The page may only run its own script and load nothing from elsewhere (`policy` in `bundle.mjs`). Something new that needs the internet, `eval` or an inline `onclick` is blocked until it is allowed there; the tests report it as an error.
+- The address of the site is in `src/index.html`, for link previews. Saved figures belong to the address: at another one people start with an empty list, unless they use Save to file and Open file.
+- `src/preview.png` is the picture that shows when somebody shares a link.
+
 ### Proportions
 
 Ten sliders under Body, in percent of the body's own size: `SHAPE` in `src/skin2/shape.js` has their names and ends. Each body keeps its own, and so does each saved figure.

@@ -1,4 +1,4 @@
-// npm test   (or node test/quick.mjs)
+// npm test   (or node test/quick.mjs; --no-commands leaves out test/muster.mjs, for where that runs by itself)
 // The app as people use it, in about a minute, on each of the three bodies: a few outfits, poses and props export as one closed piece, and so do some shuffled
 // figures; and every command of the app works (test/muster.mjs). The last two need Chrome or Edge and are skipped without. It only runs the other tests on a few
 // things each, side by side: after a change to one part, run the test of that part in full (see README.md). Exit code 1 if anything is wrong.
@@ -14,7 +14,7 @@ const shuffles = (body) => [{ body }, ...SEEDS.flatMap((seed) => [{ seed }, 'shu
 
 /** `input`: what it reads from a pipe. `says`: what must be in its answer, as test/costumes.mjs leaves out clothes it does not know. `browser`: skipped if there is none. */
 const tests = [
-  { what: 'every command of the app', run: ['test/muster.mjs'], browser: true },
+  ...(process.argv.includes('--no-commands') ? [] : [{ what: 'every command of the app', run: ['test/muster.mjs'], browser: true }]),
   ...BODIES.map((b) => ({ what: `${b}: ${OUTFITS.length} outfits in ${POSES.length} poses`, body: b, run: ['test/costumes.mjs', `--wear=${OUTFITS}`, `--poses=${POSES}`], says: OUTFITS.map((o) => `${b} ${o}: `) })),
   ...BODIES.map((b) => ({ what: `${b}: props in 2 poses`, body: b, run: ['test/props.mjs', `--wear=${DRESSED}`, `--hold=${HOLDS}`, '--poses=standing,walk'] })),
   ...BODIES.map((b) => ({ what: `${b}: ${SEEDS.length} shuffled figures`, run: ['muster.mjs', '-'], input: JSON.stringify(shuffles(b)), browser: true })),
