@@ -38,8 +38,8 @@ const KEYS = { Escape: 27, Enter: 13, Tab: 9, Backspace: 8, Delete: 46, ArrowLef
 const WATCH = `const [parent, child, dir] = process.argv.slice(1), alive = (p) => { try { process.kill(+p, 0); return true; } catch { return false; } }; let tries = 0;
 const t = setInterval(() => { if (!tries && alive(parent) && alive(child)) return; if (!tries++) try { process.kill(+child); } catch {} try { require('fs').rmSync(dir, { recursive: true, force: true }); clearInterval(t); } catch { if (tries > 240) clearInterval(t); } }, 250);`;
 
-/** Start the app. Gives { run, close, errors, url, evaluate, send }. */
-export async function open({ dist = false, out = at('test/tmp/agent'), size = [1280, 800], show = false, timeout = 60 } = {}) {
+/** Start the app. Gives { run, close, errors, url, evaluate, send }. `scale`: how finely it draws. The page is laid out the same with 0.25, and without a graphics card that takes a fifth of the time; screenshots are as much smaller. */
+export async function open({ dist = false, out = at('test/tmp/agent'), size = [1280, 800], show = false, timeout = 60, scale = 1 } = {}) {
   let html; const undo = [];
   if (dist) html = readFileSync(at('dist/mini-muster.html')); else {
     let pictures; try { pictures = JSON.parse(readFileSync(at('test/tmp/pictures.json'), 'utf8')); } catch { /* not built here yet: buttons without pictures */ }
@@ -83,7 +83,7 @@ export async function open({ dist = false, out = at('test/tmp/agent'), size = [1
       if (!(await evaluate('!!window.muster'))) fail(`The app did not start: ${errors.join('\n') || 'no error was reported'}`);
     }
     const load = async (go) => { const n = loads; await go(); await ready(n); };
-    const viewport = ([width, height]) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    const viewport = ([width, height]) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
     await Promise.all(['Page', 'Runtime', 'Log'].map((d) => send(`${d}.enable`))); await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await viewport(size);
     await load(() => send('Page.navigate', { url }));
 
@@ -95,7 +95,7 @@ export async function open({ dist = false, out = at('test/tmp/agent'), size = [1
         const { path, button = 'left', wheel } = Array.isArray(x) ? { path: x } : x ?? {}; if (!Array.isArray(path) || !path.length) fail('mouse needs a list of points');
         const { steps: [{ do: _, ok, ...dots }] } = await evaluate('muster.run("where")'), points = path.map((p) => (typeof p === 'string' ? dots[p]?.page ?? fail(`No dot "${p}". There is: ${Object.keys(dots).join(', ')}`) : Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) ? p : fail(`A point is [x, y] or the name of a dot, not ${JSON.stringify(p)}`)));
         const go = (type, [px, py], more) => send('Input.dispatchMouseEvent', { type, x: px, y: py, button: 'none', ...more }), down = { left: 1, right: 2, middle: 4 }[button] ?? fail(`No mouse button "${button}"`);
-        let [now] = points; await go('mouseMoved', now); if (wheel) { await go('mouseWheel', now, { deltaX: 0, deltaY: wheel }); await evaluate('muster.settle()'); return { at: now }; }
+        let [now] = points; await go('mouseMoved', now); if (wheel) { await go('mouseWheel', now, { deltaX: 0, deltaY: wheel * scale }); await evaluate('muster.settle()'); return { at: now }; }      // Chrome divides it by the scale
         await go('mousePressed', now, { button, clickCount: 1 });
         for (const p of points.slice(1)) { for (let i = 1; i <= 8; i++) await go('mouseMoved', now.map((v, k) => v + ((p[k] - v) * i) / 8), { button, buttons: down }); now = p; }
         await go('mouseReleased', now, { button, clickCount: 1 }); await evaluate('muster.settle()'); return { at: now };

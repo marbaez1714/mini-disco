@@ -192,8 +192,10 @@ const PARTS = {
     await app.evaluate(`localStorage.removeItem('filler')`); await go({ save: 'Four' }, { expect: { figures: ['Four'] } }); assert.equal((await at(app, `${FIGURES}-damaged`)).length, long.length);
   },
 };
+/** These look at the picture itself. The others only ask where things are, so they draw coarsely: most of the time goes into drawing where there is no graphics card, as on GitHub. */
+const LOOK = ['poses, view and export', 'graphics that go away'];
 const todo = Object.entries(PARTS), check = async ([what, test]) => {
-  const t = performance.now(); let app; try { app = await open({ out }); await test(app); assert.deepEqual(app.errors, []); console.log(`${what}: fine (${((performance.now() - t) / 1000).toFixed(0)} s)`); } catch (e) { bad++; console.log(`  PROBLEM ${what}:`, e.stack); } finally { await app?.close(); }
+  const t = performance.now(); let app; try { app = await open({ out, scale: LOOK.includes(what) ? 1 : 0.25 }); await test(app); assert.deepEqual(app.errors, []); console.log(`${what}: fine (${((performance.now() - t) / 1000).toFixed(0)} s)`); } catch (e) { bad++; console.log(`  PROBLEM ${what}:`, e.stack); } finally { await app?.close(); }
 };
 await Promise.all(Array.from({ length: Math.max(2, availableParallelism() >> 1) }, async () => { while (todo.length) await check(todo.shift()); }));
 const missed = [...Object.keys(HELP), ...Object.keys(OUTSIDE)].filter((c) => !used.has(c)); if (missed.length) { bad++; console.log('  PROBLEM never tried:', missed.join(', ')); }
