@@ -1,5 +1,5 @@
 # Tests the app and puts it on GitHub Pages, on every push to main. If a test fails, what is online stays as it is.
-# The commands are tested on a machine of their own: with 4 processors and no graphics card, all the tests on one take too long.
+# The commands are tested on three machines of their own: with 4 processors and no graphics card, all the tests on one take too long. `tried` checks that together they used every command.
 # Needs once: Settings, Pages, Source: GitHub Actions. The actions are pinned to a commit, so that a changed tag cannot bring in other code.
 name: Test and publish
 
@@ -43,6 +43,9 @@ jobs:
   commands:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,10 +55,34 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: node test/muster.mjs
+      - run: node test/muster.mjs --part=${{ matrix.part }}/3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tried-${{ matrix.part }}
+          path: test/tmp/muster/tried-${{ matrix.part }}.json
+          retention-days: 1
+
+  tried:
+    needs: commands
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tried-*
+          path: test/tmp/muster
+          merge-multiple: true
+      - run: node test/muster.mjs --tried
 
   publish:
-    needs: [test, commands]
+    needs: [test, commands, tried]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

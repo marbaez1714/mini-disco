@@ -1,8 +1,9 @@
 // node test/muster.mjs   (needs Chrome or Edge)
+// node test/muster.mjs --part=1/3   the first of three shares, for a computer each; it notes the commands it used in test/tmp/muster/, and --tried then says whether the shares together used every one
 // The JSON control of the app (muster.mjs, src/skin2/control.js) against the real app in a browser: every command there is does what it says, what is wrong is refused
 // with a reason and changes nothing, and the page reports no errors. Side by side, each part in a browser of its own, but no more of them at once than half the processors.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { HELP } from '../src/skin2/control.js';
@@ -69,6 +70,9 @@ const PARTS = {
       await go({ viewport }, { view: { yaw: 16, pitch: 6, dist: 285, at: [0, 46, 0] } }, { expect: { view: { whole: false } } }, { click: 'Front view' }, 'where', { expect: { view: { whole: true } } }); await no({ click: 'Front view' }, /not to be seen/);
     }
     await no({ view: { at: [0, 1] } }, /\[x, y, z\]/); await no({ view: { dist: 5 } }, /from 45 to 460/);
+  },
+  async 'the camera goes along'(app) {
+    const go = good(app);
     // Until the user moves it, it goes along with a click that would leave the figure out of view; from the first visit on, so clear of the tip too
     const now = async () => (await go('state'))[0].view, seen = async (what) => { const [, { view }] = await go('where', 'state'), offered = await app.evaluate(`document.getElementById('front').checkVisibility()`); assert.ok(view.whole && !offered, `${what}: ${view.whole ? 'Front view is offered' : 'not all of it is to be seen'}`); return view; };
     const start = [{ figure: { wear: ['tshirt', 'trousers'], pose: 'stand', props: { l: '', r: '' } } }, { view: 'front' }], clicks = [{ add: 'mascot' }, { pose: 'hail' }, { pose: 'lounge' }, { add: 'cone' }], beside = [40, 300];
@@ -194,9 +198,12 @@ const PARTS = {
 };
 /** These look at the picture itself. The others only ask where things are, so they draw coarsely: most of the time goes into drawing where there is no graphics card, as on GitHub. */
 const LOOK = ['poses, view and export', 'graphics that go away'];
-const todo = Object.entries(PARTS), check = async ([what, test]) => {
+const share = process.argv.find((a) => a.startsWith('--part='))?.slice(7).split('/').map(Number), [part, of] = share ?? [1, 1], together = process.argv.includes('--tried'), NOTE = /^tried-\d+\.json$/;
+const todo = together ? [] : Object.entries(PARTS).filter((_, i) => i % of === part - 1), check = async ([what, test]) => {
   const t = performance.now(); let app; try { app = await open({ out, scale: LOOK.includes(what) ? 1 : 0.25 }); await test(app); assert.deepEqual(app.errors, []); console.log(`${what}: fine (${((performance.now() - t) / 1000).toFixed(0)} s)`); } catch (e) { bad++; console.log(`  PROBLEM ${what}:`, e.stack); } finally { await app?.close(); }
 };
 await Promise.all(Array.from({ length: Math.max(2, availableParallelism() >> 1) }, async () => { while (todo.length) await check(todo.shift()); }));
-const missed = [...Object.keys(HELP), ...Object.keys(OUTSIDE)].filter((c) => !used.has(c)); if (missed.length) { bad++; console.log('  PROBLEM never tried:', missed.join(', ')); }
-console.log(bad ? `${bad} PROBLEMS` : `all ${used.size} commands work`); process.exitCode = bad ? 1 : 0; end();
+if (together) for (const f of readdirSync(out).filter((f) => NOTE.test(f))) JSON.parse(readFileSync(join(out, f), 'utf8')).forEach((c) => used.add(c));
+if (share) { mkdirSync(out, { recursive: true }); writeFileSync(join(out, `tried-${part}.json`), JSON.stringify([...used])); }
+const missed = share ? [] : [...Object.keys(HELP), ...Object.keys(OUTSIDE)].filter((c) => !used.has(c)); if (missed.length) { bad++; console.log('  PROBLEM never tried:', missed.join(', ')); }
+console.log(bad ? `${bad} PROBLEMS` : share ? `part ${part} of ${of}: all fine` : `all ${used.size} commands work`); process.exitCode = bad ? 1 : 0; end();
