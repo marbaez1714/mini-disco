@@ -2,6 +2,8 @@
 // their own, so here the skin inside the hem is taken away and a few hand-placed rings of points are sewn to the cut edge
 // instead. Still one closed surface with nothing hidden under it. Sizes come from the body's own foot and head, so one
 // definition fits every body. Lengths in cm on the 180 cm man.
+import { finer } from './drape.js';
+
 /** `lump` of points that drape.js places. */
 export const DRAPED = 255;
 const CM = 96.57 / 180, RAD = Math.PI / 180;
@@ -29,30 +31,16 @@ function zip(A, B, at, face) {
   }
 }
 
-/** Lay each pair of facets along whichever diagonal bends the surface least, so that no dent is folded into it. `faces`: [a, b, c] each; changed in place. */
-function unfold(faces, at) {
-  const nrm = ([a, b, c]) => { const [p, q, r] = [at(a), at(b), at(c)], u = q.map((x, i) => x - p[i]), v = r.map((x, i) => x - p[i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1e-9; return { n: n.map((x) => x / l), l }; };
-  const angle = (f, g) => { const p = nrm(f).n, q = nrm(g).n; return Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2]))); }, thin = (f) => nrm(f).l / Math.max(...f.map((v, k) => dist(at(v), at(f[(k + 1) % 3]))));
-  for (let n = 0, go = true; go && n < 8; n++) {
-    go = false; const by = new Map(); faces.forEach((f, t) => f.forEach((v, k) => by.set(v + ',' + f[(k + 1) % 3], t)));
-    const dirty = new Set(), next = (x, y) => { const t = by.get(y + ',' + x); return t === undefined ? null : faces[t]; }, fold = (f, x, y) => { const g = next(x, y); return g ? angle(f, g) * dist(at(x), at(y)) : 0; };
-    for (const [key, t] of by) {
-      const [a, c] = key.split(',').map(Number), u = by.get(c + ',' + a); if (a > c || u === undefined) continue;
-      const f = faces[t], g = faces[u], p = f.find((v) => v !== a && v !== c), q = g.find((v) => v !== a && v !== c), all = [a, c, p, q]; if (all.some((v) => dirty.has(v)) || by.has(p + ',' + q) || by.has(q + ',' + p)) continue;
-      const A = [a, q, p], B = [q, c, p]; if (Math.min(thin(A), thin(B)) < Math.min(0.8 * CM, thin(f), thin(g)) || angle(A, B) > 1.4 || angle(A, f) > 1.2 || angle(B, g) > 1.2) continue;
-      const was = angle(f, g) * dist(at(a), at(c)) + fold(f, c, p) + fold(f, p, a) + fold(g, a, q) + fold(g, q, c), now = angle(A, B) * dist(at(p), at(q)) + fold(B, c, p) + fold(A, p, a) + fold(A, a, q) + fold(B, q, c);
-      if (now < was - 0.02) { faces[t] = A; faces[u] = B; for (const v of all) dirty.add(v); go = true; }
-    }
-  }
-  return faces;
-}
-
 // --- shoes ------------------------------------------------------------------------------------------------------------------
 // The outline of the shoe seen from above, from the toe round by the outside to the heel and back by the inside: [how far along
 // from heel to toe, how far out to the side of the foot]. The tip is over the big toe, the waist is narrow. Both sides have the
-// same steps along, so the sole can be laid straight across.
-const LAST = [[1, -0.3], [0.96, 0.32], [0.87, 0.78], [0.72, 1], [0.54, 0.95], [0.36, 0.84], [0.3, 0.88], [0.04, 0.7], [0, 0],
-  [0.04, -0.7], [0.3, -0.88], [0.36, -0.8], [0.54, -0.8], [0.72, -1], [0.87, -0.98], [0.96, -0.82]];
+// same steps along, so the sole can be laid straight across. Two steps lie close together: there the front of the heel goes straight up (`arch`).
+const LAST = [[1, -0.3], [0.97, 0.2], [0.9, 0.64], [0.8, 0.91], [0.67, 1], [0.5, 0.92], [0.335, 0.84], [0.3, 0.86], [0.13, 0.84], [0.04, 0.6], [0, 0],
+  [0.04, -0.6], [0.13, -0.84], [0.3, -0.86], [0.335, -0.8], [0.5, -0.79], [0.67, -0.95], [0.8, -1.02], [0.9, -0.94], [0.97, -0.74]];
+const HIGH = LAST.map(([u, v]) => [u === 0.335 ? 0.38 : u === 0.3 ? 0.265 : u, v]);      // higher up nothing needs those two so close
+const COL = LAST.length, WAIST = 5;           // the step along where the forefoot ends and the ankle begins
+// which way the points of a ring round the shin lie, in degrees from the toe round by the outside: closer together in front, where it runs out into the forefoot
+const ROUND = [0, 24, 50, 76, 102, 130, 156, 180, 204, 230, 258, 284, 310, 336].map((a) => a * RAD);
 const measuredFeet = new WeakMap();
 /** Both feet of the bare body: where they start and end, their sides, and points given along and across them. */
 export function feet(b) {
@@ -73,15 +61,16 @@ export function feet(b) {
   }
   measuredFeet.set(b, out); return out;
 }
-/** A ring of twelve points round the shin at height y, `off` outside it, starting at the toe and going round by the outside. */
+/** A ring of points round the shin at height y, `off` outside it, starting at the toe and going round by the outside. */
 function shin(b, s, y, off) {
   const F = feet(b)[s], pts = [], x = s === 'l' ? 1 : -1;
   for (let t = 0; t < b.idx.length; t += 3) for (let k = 0; k < 3; k++) {
     const i = b.idx[t + k] * 3, j = b.idx[t + (k + 1) % 3] * 3, u = b.pos[i + 1] - y, v = b.pos[j + 1] - y; if (b.pos[i] * x < 0 || u * v >= 0) continue;
     const q = u / (u - v); pts.push(F.from([lerp(b.pos[i], b.pos[j], q), y, lerp(b.pos[i + 2], b.pos[j + 2], q)]));
   }
-  const lo = [0, 1].map((k) => Math.min(...pts.map((p) => p[k]))), hi = [0, 1].map((k) => Math.max(...pts.map((p) => p[k]))), c = lo.map((v, k) => (v + hi[k]) / 2), r = lo.map((v, k) => (hi[k] - v) / 2 + off);
-  return Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * 2 * Math.PI; return F.to(c[0] + Math.cos(a) * r[0], y, c[1] + Math.sin(a) * r[1]); });
+  // how far out the skin lies each way, seen square to it: evened out, that is a round shape which none of it comes through
+  const c = [0, 1].map((k) => (Math.min(...pts.map((p) => p[k])) + Math.max(...pts.map((p) => p[k]))) / 2), D = 15 * RAD, reach = (a) => Math.max(...pts.map((p) => (p[0] - c[0]) * Math.cos(a) + (p[1] - c[1]) * Math.sin(a)));
+  return ROUND.map((a) => { const [r, m, n] = [a - D, a, a + D].map(reach), R = (r + 2 * m + n) / 4 + off, t = (n - r) / (2 * Math.sin(D)); return F.to(c[0] + Math.cos(a) * R - Math.sin(a) * t, y, c[1] + Math.sin(a) * R + Math.cos(a) * t); });
 }
 function shoe(b, g, { hem }) {
   if (g.tucks) hem = null;                                  // the legs end inside it, not over it
@@ -91,42 +80,53 @@ function shoe(b, g, { hem }) {
   const bone = (s, y) => { const a = H['foot_' + s], c = H['calf_' + s], t = g.tucks ? (y - a.y) / (c.y - a.y) : 0; return t ? [lerp(a.x, c.x, t), lerp(a.z, c.z, t)] : [a.x, a.z]; };
   const level = (s, y) => (g.tucks ? top(s) : y);                                   // up the calf the rim would show every step of the cut edge: it is laid flat
   return {
+    crisp: 180,
     edge: (p, w) => [share(w, legs) > 0.5 ? top(side(p)) - p[1] : -9, 'shoe'],
     /** Which way it lies over a trouser leg inside it: away from its own shin. */
     out: g.tucks && ((p) => { const [cx, cz] = bone(side(p), p[1]), x = p[0] - cx, z = p[2] - cz, l = Math.hypot(x, z) || 1; return [x / l, 0, z / l]; }),
     /** The shoe's surface under a trouser hem: the ankle and a little more. */
     cloth: (p) => { const s = side(p), [cx, cz] = bone(s, p[1]), dx = p[0] - cx, dz = p[2] - cz, l = Math.hypot(dx, dz) || 1; return [p[0] + (dx / l) * g.ease * CM, hem ? hem(s) : level(s, p[1]), p[2] + (dz / l) * g.ease * CM]; },
     /** `loop`: the cut edge, in order; `inside`: it is already on the shoe's surface (under a trouser leg). */
-    build(loop, { at, add, face, sole, skinAt, inside }) {
+    build(loop, { at, add, face, rim, sole, skinAt, inside }) {
       const s = side(at(loop[0])), f = F[s], len = f.u1 - f.u0, [cx, cz] = bone(s, top(s)), mid = f.from([cx, 0, cz]);
       // walk round from the toe, outer side first, whichever way the edge runs; the right foot is the left one mirrored
       const turn = (i) => { const [u, v] = f.from(at(i)); return Math.atan2(v - mid[1], u - mid[0]); }, dir = loop.reduce((t, a, i) => { let d = turn(loop[(i + 1) % loop.length]) - turn(a); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return t + d; }, 0);
       let L = [...loop]; if (dir < 0) L.reverse();
       const first = L.reduce((k, i, n) => (Math.abs(turn(i)) < Math.abs(turn(L[k])) ? n : k), 0); L = [...L.slice(first), ...L.slice(0, first)];
-      const upperFaces = [], tri = dir < 0 ? (a, c, d) => upperFaces.push([a, d, c]) : (a, c, d) => upperFaces.push([a, c, d]);
-      /** One ring: `y` as heights from heel to toe, `off` how far it stands out from the foot. */
-      const ring = (y, off, toe = off, plan = LAST) => plan.map(([u, v, up]) => {
-        const U = lerp(f.u0 - off * CM, f.u1 + toe * CM, u), [lo, hi] = f.sides(Math.min(f.u1 - 0.12 * len, Math.max(f.u0 + 0.1 * len, U))), m = (lo + hi) / 2, h = (up ?? (typeof y === 'number' ? y : along(y, u))) * CM;
-        const p = f.to(U, h, m + v * ((hi - lo) / 2 + off * CM)); return add(p, { ...skinAt(p), s: p });
-      });
-      const rows = [];
-      if (!inside) rows.push(L.map((i) => { const p = at(i), dx = p[0] - cx, dz = p[2] - cz, l = Math.hypot(dx, dz); const q = [p[0] + (dx / l) * g.ease * CM, level(s, p[1]) + 0.3 * CM, p[2] + (dz / l) * g.ease * CM]; return add(q, { ...skinAt(p), s: q }); }));
-      // a boot's shaft: rings round the shin, [height, how far it stands off the leg]
-      for (const [h, off] of g.shaft ?? []) if (h * CM < top(s) - 2 * CM) rows.push(shin(b, s, h * CM, off * CM).map((p) => add(p, { ...skinAt(p), s: p })));
-      // the same down a bare leg (a suit that ends high up): rings in between, or the facets would be long splinters
-      if (!g.shaft && hem) for (let h = top(s) / CM - 6; h > 15; h -= 7) rows.push(shin(b, s, h * CM, g.ease * CM).map((p) => add(p, { ...skinAt(p), s: p })));
-      // on top of the forefoot: the toe cap (T, A) is a low box, and the instep (C, B) rises behind it. Further back the rows run on in `upper`
-      const upper = ring(g.upper, g.ease - 0.3, g.toe - 0.7), [T, C, A, A2, B, B2] = ring(0, g.ease - 0.3, g.toe - 0.7, [[0.93, -0.28, g.vamp[0]], [0.64, -0.12, g.vamp[2]], [0.77, 0.5, g.vamp[1]], [0.77, -0.66, g.vamp[1]], [0.5, 0.62, g.vamp[3]], [0.5, -0.66, g.vamp[3]]]);
-      const cap = [T, T, A, A, B, ...upper.slice(5, 12), B2, A2, A2, T], instep = [C, C, C, C, B, ...upper.slice(5, 12), B2, C, C, C];
-      rows.push(instep, cap, upper, ring(g.sole + 0.4, g.ease, g.toe - 0.2), ring(g.sole, g.ease + g.welt, g.toe + g.welt - 0.2), ring([[0, 0], [0.3, 0], [0.36, g.arch], [0.54, 0], [0.8, 0], [1, g.spring]], g.ease + g.welt - 0.2, g.toe + g.welt - 0.4));
-      const n = LAST.length, flat = (put, ...v) => { if (new Set(v).size === 3) put(...v); }, tread = dir < 0 ? (a, c, d) => sole(a, d, c) : sole;
-      let up = L; for (const r of rows) {
-        if (r === cap || r === upper) for (let i = 0; i < n; i++) { const k = (i + 1) % n; flat(tri, up[i], up[k], r[i]); flat(tri, up[k], r[k], r[i]); }
-        else { const R = r.filter((x, i) => !i || (x !== r[i - 1] && x !== r[0])); zip([...up, up[0]], [...R, R[0]], at, rows.indexOf(r) > rows.indexOf(upper) + 1 ? tread : tri); }
-        up = r;
-      }
-      for (const f of unfold(upperFaces, at)) face(...f);
-      for (let i = 0; i < n / 2; i++) { const a = up[i], c = up[i + 1], d = up[(n - i) % n], e = up[n - i - 1]; if (a !== d) tread(a, c, d); if (c !== e) tread(c, e, d); }      // the sole, flat
+      // its points, as [along, height, out to the side], and its facets; those next to the cut edge have points of that as { cut }
+      const P = [], faces = [], put = (row) => row.map((p) => P.push(p) - 1), dot = (p) => put([p])[0], spot = (i) => (i.cut === undefined ? f.to(...P[i]) : at(i.cut)), tri = (kind) => (...v) => faces.push([kind, v]);
+      const strip = (A, B, kind) => { for (let i = 1; i < A.length; i++) { const [p, q, u, v] = [A[i - 1], A[i], B[i - 1], B[i]], add = tri(kind); if (dist(spot(p), spot(v)) < dist(spot(q), spot(u))) { add(p, q, v); add(p, v, u); } else { add(p, q, u); add(q, v, u); } } }, shut = (R) => [...R, R[0]];
+      const wide = (u) => { const [lo, hi] = f.sides(Math.min(f.u1 - 0.12 * len, Math.max(f.u0 + 0.1 * len, u))); return [(lo + hi) / 2, (hi - lo) / 2]; };
+      /** One ring round the foot: `y` as heights from heel to toe, `off` how far it stands out from it. */
+      const ring = (y, off, toe = off, plan = LAST) => plan.map(([u, v]) => { const U = lerp(f.u0 - off * CM, f.u1 + toe * CM, u), [m, w] = wide(U); return [U, (typeof y === 'number' ? y : along(y, u)) * CM, m + v * (w + off * CM)]; });
+      const round = (h, off) => shin(b, s, h * CM, off * CM).map((p) => { const [u, v] = f.from(p); return [u, p[1], v]; });
+      // From the top down: the rim of a bare leg and a boot's shaft, rings round the shin: [height, how far it stands off the leg]. Under a trouser leg rings in between, or the facets would be long splinters
+      const rings = [], high = top(s) / CM; if (!inside) rings.push([high + 0.3, g.ease]);
+      if (g.shaft) rings.push(...g.shaft.filter(([h]) => h < high - 2)); else if (hem) { for (let h = high - 6; h > 15; h -= 7) rings.push([h, g.ease]); if (high > 14) rings.push([12.5, g.ease]); }
+      const shaft = rings.map(([h, off]) => round(h, off)), low = shaft.at(-1) ?? round(high, g.ease), upper = ring(g.upper, g.ease - 0.3, g.toe - 0.7, HIGH);
+      // the heel does not go in under the ankle
+      upper.forEach((q, i) => { const p = low[i - WAIST + 2]; if (i > WAIST && i < COL - WAIST && p && Math.abs(p[2]) > Math.abs(q[2]) && p[2] * q[2] > 0) q[2] = lerp(q[2], p[2], 0.7); });
+      const edge = put(upper), share = (u) => (u - f.u0) / len, ridge = [[0.5, g.vamp[3]], [0.64, g.vamp[2]], [0.78, lerp(g.vamp[0], g.vamp[2], 0.45)], [0.93, g.vamp[0]], [1.02, along(g.upper, 1) + 0.4]];
+      // right below the rim of a low shoe the instep starts at the rim, wherever the ankle ends
+      const [tongue, brim] = low[0], near = shaft.length < 2 && high < 13, crest = (u) => Math.max(along(ridge, share(u)), near ? (brim - 0.36 * (u - tongue)) / CM - 0.3 : 0);
+      // the forefoot is laid across from side to side: over the toe cap and up to the instep, whose middle line `vamp` gives
+      const across = Array.from({ length: WAIST }, (_, k) => { const i = k + 1, A = upper[i], B = upper[COL - i]; return [edge[i], ...(k ? [0.24, 0.5, 0.76] : [0.5]).map((t) => { const u = Math.max(A[0], tongue + (t === 0.5 ? 1 : 0.2) * CM + (WAIST - i) * 2.5 * CM); return dot([u, lerp(crest(u), A[1] / CM, (2 * t - 1) ** 2) * CM, lerp(A[2], B[2], t)]); }), edge[COL - i]]; });
+      const up = tri('face'), [tip, next] = across; up(edge[0], tip[1], tip[0]); up(edge[0], tip[2], tip[1]);
+      up(tip[0], next[1], next[0]); up(tip[0], tip[1], next[1]); up(tip[1], next[2], next[1]); up(tip[1], next[3], next[2]); up(tip[1], tip[2], next[3]); up(tip[2], next[4], next[3]);
+      for (let k = 2; k < WAIST; k++) strip(across[k - 1], across[k], 'face');
+      // round the ankle: the last of those rows in front, the edge of the shoe's body at the sides and the back
+      const [, a1, a2, a3] = across.at(-1), ankle = [a2, a1, ...edge.slice(WAIST, COL - WAIST + 1), a3]; let from = null;
+      for (const row of shaft) { const r = put(row); if (from) strip(shut(from), shut(r), 'face'); else zip(shut(L.map((i) => ({ cut: i }))), shut(r), spot, tri(inside ? 'face' : 'rim')); from = r; }
+      if (from) strip(shut(from), shut(ankle), 'face'); else zip(shut(L.map((i) => ({ cut: i }))), shut(ankle), spot, up);
+      // the welt and the sole
+      const [wall, welt, tread] = [ring(g.sole + 0.25, g.ease, g.toe - 0.2), ring(g.sole, g.ease + g.welt, g.toe + g.welt - 0.2), ring([[0, 0], [0.3, 0], [0.335, g.arch], [0.5, 0], [0.8, 0], [1, g.spring]], g.ease + g.welt - 0.2, g.toe + g.welt - 0.4)].map(put);
+      strip(shut(edge), shut(wall), 'face'); strip(shut(wall), shut(welt), 'sole'); strip(shut(welt), shut(tread), 'sole');
+      for (let i = 0; i < COL / 2; i++) { const [a, c, d, e] = [tread[i], tread[i + 1], tread[(COL - i) % COL], tread[COL - i - 1]], add = tri('sole'); if (a !== d) add(a, c, d); if (c !== e) add(c, e, d); }      // flat underneath
+      // Every point goes with the skin next to it, but evened out over those round it: one point of the skin more or less to a bone would show as a lump when the ankle bends
+      const beside = P.map(() => new Set()); for (const [, v] of faces) for (const i of v) for (const j of v) if (i !== j && i.cut === undefined && j.cut === undefined) beside[i].add(j);
+      const skins = P.map((_, i) => skinAt(spot(i))); let W = skins.map(({ w }) => Array.from(w)); for (let n = 0; n < 4; n++) W = W.map((w, i) => w.map((x, k) => { let t = 0; for (const j of beside[i]) t += W[j][k]; return (x + t / beside[i].size) / 2; }));
+      const ids = P.map((_, i) => { const p = spot(i); return add(p, { ...skins[i], w: W[i], s: p }); }), tools = { face, rim, sole };
+      for (const [kind, v] of faces) { const [a, c, d] = v.map((i) => i.cut ?? ids[i]); if (dir < 0) tools[kind](a, d, c); else tools[kind](a, c, d); }
     },
   };
 }
@@ -147,7 +147,7 @@ export function skull(b) {
   }
   const F = Float64Array.from(T);
   /** Distance from the middle of the head to the skin along a direction. */
-  const reach = ([x, y, z]) => {
+  const skin = ([x, y, z]) => {
     let far = 0;
     for (let t = 0; t < F.length; t += 13) {
       const g0 = F[t + 6], g1 = F[t + 7], g2 = F[t + 8], h0 = y * g2 - z * g1, h1 = z * g0 - x * g2, h2 = x * g1 - y * g0, det = F[t + 3] * h0 + F[t + 4] * h1 + F[t + 5] * h2; if (Math.abs(det) < 1e-9) continue;
@@ -156,6 +156,11 @@ export function skull(b) {
       far = Math.max(far, F[t + 12] / det);
     }
     return far;
+  };
+  // where the ears were left out: from what is in front of them to what is behind
+  const reach = (d) => {
+    const far = skin(d); if (far) return far; const ends = [1, -1].map((s) => { for (let n = 1; n < 24; n++) { const a = s * n * 2 * RAD, r = skin([d[0] * Math.cos(a) + d[2] * Math.sin(a), d[1], d[2] * Math.cos(a) - d[0] * Math.sin(a)]); if (r) return [n, r]; } return [1, 0]; });
+    const [[m, p], [n, q]] = ends; return p && q ? (p * n + q * m) / (m + n) : p || q;
   };
   // k, wide: height and width of this head next to the man's
   const m = { eye, k, wide: half / (8.3 * CM), c, reach }; measuredHeads.set(b, m); return m;
@@ -186,7 +191,7 @@ function hair(b, g) {
       const place = (rows) => rows.map((row, r) => g.columns.map((deg, i) => trim(spot(row, r, deg, i), deg))), spots = place(g.rows), right = g.other ? place(g.other) : spots;      // `other`: the right side, if it is not the left one mirrored
       function spot(row, r, deg, i) {
         const t = row[i], dir = (t[2] ?? deg) * RAD, sin = Math.sin(dir), cos = Math.cos(dir);
-        if (Array.isArray(t)) { const p = [t[1] * R * sin, eye + t[0] * U, c[2] + t[1] * R * cos], d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], l = Math.hypot(...d), s = Math.min(l - 1 * U, Math.max(reach(d.map((x) => x / l)), l - 5 * U)); return { p, s: c.map((x, n) => x + (d[n] / l) * s) }; }
+        if (Array.isArray(t)) { const far = t[3] ? reach([sin, 0, cos]) + t[3] * U : t[1] * R, p = [far * sin, eye + t[0] * U, c[2] + far * cos], d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], l = Math.hypot(...d), s = Math.min(l - 1 * U, Math.max(reach(d.map((x) => x / l)), l - 5 * U)); return { p, s: c.map((x, n) => x + (d[n] / l) * s) }; }
         const flat = 9 * U, low = Math.atan2(line(deg) - c[1], flat), up = lerp(low, Math.PI / 2, g.rise[r]), d = [Math.cos(up) * sin, Math.sin(up), Math.cos(up) * cos], h = reach(d); return { p: c.map((x, n) => x + d[n] * (h + t * U)), s: c.map((x, n) => x + d[n] * h) };
       }
       const put = ({ p, s }, x = 1, lump) => add([p[0] * x, p[1], p[2]], { ...own(), s: [s[0] * x, s[1], s[2]], least: g.least * U, lump });
@@ -241,17 +246,18 @@ const HOODS = [
   [[6, 10.4], [6, 10.4], EDGE[2], [9, 12.2], [11, 10.9], [11.6, 10.7], [11.8, 11.2], [12, 12], [12, 13]],
   [EDGE[0], EDGE[1], [11.4, 11.6], [12, 10.8], [13.6, 8.8], [14.4, 8.2], [14.8, 8.4], [15.2, 9], [15.6, 9.6]],
   [[14.8, 8.6], [14.8, 8.2], [15, 7], [15.2, 6.2], [15.6, 5], [16, 4.6], [16.2, 4.6], [16.5, 4.8], [16.8, 5]]];
-function hood(b, g, { neck }) {
+function hood(b, g, { throat }) {
   const { eye, k, wide, c } = skull(b), U = k * CM, R = wide * CM, bone = (n) => b.skinNames.indexOf(n);
   return {
-    edge: (p, w) => [(neck(w) - 0.349) * 20, 'neck'],
+    edge: (p) => [-throat(p), 'neck'],
     cloth: (p) => p,
     build(loop, { at, add, face }) {
       const front = loop.reduce((a, i) => (Math.abs(at(i)[0]) < 0.05 && at(i)[2] > at(a)[2] ? i : a), loop.find((i) => Math.abs(at(i)[0]) < 0.05)), from = loop.indexOf(front);
       let L = [...loop.slice(from), ...loop.slice(0, from)]; const left = at(L[1])[0] > 0; if (!left) L = [L[0], ...L.slice(1).reverse()];
       const tri = left ? face : (a, d, e) => face(a, e, d), strip = (A, B) => zip([...A, A[0]], [...B, B[0]], at, tri);
       const put = (p, h) => add(p, { w: b.skinNames.map((_, i) => (i === bone('head') ? h : i === bone('neck_01') ? 1 - h : 0)), c: [0, 0, 0], mix: 0, s: [0, p[1], c[2]] });
-      const rows = HOODS.map((row, r) => { const half = row.map((p, i) => { const [x, y, z] = p.length > 2 ? p : [Math.sin(HOOD[i] * RAD) * p[1], p[0], Math.cos(HOOD[i] * RAD) * p[1]]; return [x * R, eye + y * U, c[2] + z * R, p.length > 2 ? 1 : HOLD[r]]; }); return [...half, ...half.slice(1, -1).reverse().map(([x, y, z, h]) => [-x, y, z, h])].map(([x, y, z, h]) => put([x, y, z], h)); });
+      const half = HOODS.map((row, r) => row.map((p, i) => { const [x, y, z] = p.length > 2 ? p : [Math.sin(HOOD[i] * RAD) * p[1], p[0], Math.cos(HOOD[i] * RAD) * p[1]]; return [x * R, eye + y * U, c[2] + z * R, p.length > 2 ? 1 : HOLD[r]]; }));
+      const full = half.map((l) => [...l, ...l.slice(1, -1).reverse().map(([x, y, z, h]) => [-x, y, z, h])]), rows = finer([full[0], ...full]).slice(1).map((row) => row.map(([x, y, z, h]) => put([x, y, z], Math.min(1, h))));      // the rows drawn above, and one more point and row between each two
       strip(L, rows[0]); const n = rows[0].length;
       for (let r = 1; r < rows.length; r++) for (let i = 0; i < n; i++) {
         const [p, q, u, v] = [rows[r - 1][i], rows[r - 1][(i + 1) % n], rows[r][i], rows[r][(i + 1) % n]];
@@ -271,10 +277,10 @@ function skirt(b, g, { arm, hips, z0, outline }) {
   let split = from; for (let v = 0; v < b.count; v++) if (Math.abs(b.pos[v * 3]) < 0.5 * CM && b.pos[v * 3 + 1] > hem) split = Math.min(split, b.pos[v * 3 + 1]);      // where the legs part
   const cut = split - 3 * CM, point = (p, more) => ({ w: pelvis, c: [0, 0, 0], mix: 0, s: [0, hips, z0], ...more });
   return {
-    ends: 2,
+    crisp: 180, ends: 2,
     edge: (p, w, only) => { if (arm(w) > 0.5) return [-9, 'none']; const u = from - p[1], d = p[1] - cut; return [only === 1 ? u : only === 2 ? d : Math.min(u, d), 'skirt']; },
     cloth: (p) => p,
-    sew(loops, { at, add, face, tag }) {
+    sew(loops, { at, add, face, rim, tag, trunk }) {
       // the legs: closed at the top by a flat cone inside the hips
       for (const { edge } of loops.filter((l) => !l.joined)) {
         const mid = [0, 1, 2].map((q) => edge.reduce((t, i) => t + at(i)[q], 0) / edge.length), c = add([mid[0], mid[1] + 4 * CM, mid[2]], point(0, {}));
@@ -284,16 +290,24 @@ function skirt(b, g, { arm, hips, z0, outline }) {
       const top = loops.find((l) => l.joined).edge;
       const around = (L, cx, cz) => L.reduce((t, a, i) => { const p = at(a), q = at(L[(i + 1) % L.length]); return t + (p[0] - cx) * (q[2] - cz) - (q[0] - cx) * (p[2] - cz); }, 0), back = around(top, 0, z0) < 0;
       const turn = (i) => Math.atan2(-at(i)[0], at(i)[2] - z0) / (2 * Math.PI), first = (L) => { const k = L.reduce((n, i, m) => (Math.abs(turn(i)) < Math.abs(turn(L[n])) ? m : n), 0); return [...L.slice(k), ...L.slice(0, k)]; };
-      // a skirt spans most of the hollows between the legs, front and back
-      for (const i of top) { const p = at(i), x = p[0], z = p[2] - z0, l = Math.hypot(x, z) || 1, far = outline(p[1])(x / l, z / l) + g.ease * CM; if (l < far) { const m = 1 + (far / l - 1) * 0.6; p[0] *= m; p[2] = z0 + z * m; } }
-      const tri = back ? (a, c, d) => face(d, c, a) : (a, c, d) => face(d, a, c), T = first(back ? [...top].reverse() : top);      // a point of the tube first in each triangle: bend.js looks there for hard pieces
+      const way = (put) => (back ? (a, c, d) => put(d, c, a) : (a, c, d) => put(d, a, c)), tri = way(face), lid = way(rim), T = first(back ? [...top].reverse() : top);      // a point of the tube first in each triangle: bend.js looks there for hard pieces
       // rings start in front and run the same way as the cut edge, towards the right leg
       const corner = Array.from({ length: COLS }, (_, i) => { const a = (i / COLS) * 2 * Math.PI, d = [-Math.sin(a), Math.cos(a)]; let r = 0; for (let y = hem; y <= from; y += 1.5) r = Math.max(r, outline(y)(...d)); return { d, r }; });
       const shape = ROWS.map((t) => corner.map(({ d, r }, i) => { const R = r + (g.ease + g.flare * t + (i % (COLS / 2) === 0 ? -4.5 * t : 0)) * CM; return [d[0] * R, lerp(from, hem, t), z0 + d[1] * R]; }));
+      // a skirt spans most of the hollows between the legs, front and back: the edge goes out nearly as far as the first row below it
+      const ring1 = [...corner.keys()].map((i) => Math.hypot(shape[0][i][0], shape[0][i][2] - z0)), below = (a) => { const t = (a - Math.floor(a)) * COLS, i = Math.floor(t); return lerp(ring1[i % COLS], ring1[(i + 1) % COLS], t - i); };
+      const out = top.map((i) => { const p = at(i), x = p[0], z = p[2] - z0, l = Math.hypot(x, z) || 1, far = lerp(outline(p[1])(x / l, z / l) + g.ease * CM, below(turn(i)), 0.7); if (l >= far) return [turn(i), 0]; const m = 1 + (far / l - 1) * 0.9; p[0] *= m; p[2] = z0 + z * m; return [turn(i), l * (m - 1)]; });
+      // and all cloth above goes along, less and less, or there would be a shelf
+      const height = at(top[0])[1]; for (const p of trunk()) {
+        const k = 1 - (p[1] - height) / (18 * CM); if (k <= 0 || k > 1) continue; const x = p[0], z = p[2] - z0, l = Math.hypot(x, z) || 1, a = Math.atan2(-x, z) / (2 * Math.PI); let best = 1, by = 0;
+        for (const [t, d] of out) { const far = Math.abs(a - t - Math.round(a - t)); if (far < best) { best = far; by = d; } } const m = 1 + (by * k * k * (3 - 2 * k)) / l; p[0] = x * m; p[2] = z0 + z * m;
+      }
+      // where the edge above is, over each of those points
+      const edgeAt = corner.map(({ d }) => { const a = Math.atan2(-d[0], d[1]) / (2 * Math.PI); let best = 1, at0; for (let i = 0; i < T.length; i++) { const p = at(T[i]), q = at(T[(i + 1) % T.length]), u = turn(T[i]), w = turn(T[(i + 1) % T.length]); for (let t = 0; t < 1; t += 0.125) { let far = u + (w - u - Math.round(w - u)) * t - a; far = Math.abs(far - Math.round(far)); if (far < best) { best = far; at0 = p.map((x, c) => lerp(x, q[c], t)); } } } return at0; });
       // inside it a second layer, which standing closes the skirt below: from the hem in to the legs and a little down
       const under = shape.map((row, k) => row.map(([x, , z]) => { const f = [0.3, 0.5, 0.75][k]; return [x * f, hem - (4 - k * 0.5) * CM, z0 + (z - z0) * f]; }));
-      const put = (rows) => rows.map((row) => row.map((p) => add(p, point(p, { lump: DRAPED })))), grid = put(shape), inner = put(under), low = add([0, hem - 4 * CM, z0], point(0, { lump: DRAPED }));
-      [...grid, ...[...inner].reverse()].forEach((row, k, all) => { if (k) zip([...all[k - 1], all[k - 1][0]], [...row, row[0]], at, tri); });
+      const put = (rows) => rows.map((row) => row.map((p) => add(p, point(p, { lump: DRAPED })))), grid = put(finer([edgeAt, ...shape])), inner = put(under), low = add([0, hem - 4 * CM, z0], point(0, { lump: DRAPED }));
+      [...grid, ...[...inner].reverse()].forEach((row, k, all) => { if (k) zip([...all[k - 1], all[k - 1][0]], [...row, row[0]], at, k < grid.length ? tri : lid); });
       // the hips' edge has far more points than the tube: each is sewn to the column it stands over, or the seam slants off into sharp folds
       const turns = (row) => { const a = row.map(turn); for (let i = 1; i < a.length; i++) a[i] += Math.round(a[i - 1] - a[i]); return [...a, a[0] + 1]; };
       const G = grid[0], tT = turns(T), tG = turns(G);
@@ -301,7 +315,7 @@ function skirt(b, g, { arm, hips, z0, outline }) {
         const a = T[i % T.length], d = G[j % G.length];
         if (j >= G.length || (i < T.length && tT[i] + tT[i + 1] <= tG[j] + tG[j + 1])) tri(a, T[(i + 1) % T.length], d), i++; else tri(a, G[(j + 1) % G.length], d), j++;
       }
-      inner[0].forEach((a, i) => tri(a, inner[0][(i + 1) % COLS], low));
+      inner[0].forEach((a, i) => lid(a, inner[0][(i + 1) % COLS], low));
       tag({ grid, inner, low, rim: T, z0 });
     },
   };

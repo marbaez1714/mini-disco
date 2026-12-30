@@ -1,14 +1,17 @@
 // WAIFU MODE: an anime heroine as a grown woman: big eyes in a small face, pink hair with a fringe and two tails, and a maid's dress with an apron, a bow at the back and a frill
 // in the hair. Made with mode-kit.js; what each field does is at the top of modes.js. The build (`frame`) only has a larger head, longer legs and a neater waist, on any of the bodies.
-import { SOFT, face } from './hair-more.js';
+import { crisp } from './gear.js';
+import { SOFT, cap, face } from './hair-more.js';
 import { CM, FOAM, RAD, drum, egg, lerp, loft, on, onHead, rope, round, trunk, twice } from './mode-kit.js';
 import { skull } from './patches.js';
 
 const HAIR = '#ee86ae', DRESS = '#38405f', WHITE = '#fbf7ef', RED = '#cf3550', INK = '#33283a', SKIN = '#f3cdb4', IRIS = '#3f8fd0';
 /** The height of a hat's rim over the ears (`under`: see `rim` in costumes.js). */
 const rimAt = (g, deg) => { const l = g.under; let i = 1; while (i < l.length - 1 && deg > l[i][0]) i++; const [a, b] = [l[i - 1], l[i]]; return lerp(a[1], b[1], Math.min(1, Math.max(0, (deg - a[0]) / (b[0] - a[0])))); };
+/** Hair and ribbon: round all over, their ends too. */
+const soft = (shape) => crisp(shape, 110);
 /** Two loops and a knot, seen from the front, round [side, up, forward]. */
-const bow = ([x, y, z], k, droop = 0) => [...twice((s) => rope([[x + s * 0.6 * k, y, z], [x + s * 3 * k, y + (0.6 - droop) * k, z], [x + s * 6 * k, y + (0.9 - droop * 2) * k, z], [x + s * 6.8 * k, y + (0.8 - droop * 2) * k, z]], [1.1 * k, 2.2 * k, 3.1 * k, 2 * k], 8)), egg([x, y, z], [1.7 * k, 1.9 * k, 2 * k], 8)];
+const bow = ([x, y, z], k, droop = 0) => [...twice((s) => soft(rope([[x + s * 0.6 * k, y, z], [x + s * 2.6 * k, y + (0.5 - droop) * k, z], [x + s * 4.8 * k, y + (0.8 - droop * 1.6) * k, z], [x + s * 6.4 * k, y + (0.9 - droop * 2) * k, z], [x + s * 7.2 * k, y + (0.9 - droop * 2.2) * k, z]], [1.1 * k, 2 * k, 3 * k, 2.9 * k, 1.7 * k], 10))), egg([x, y, z], [1.7 * k, 1.9 * k, 2 * k])];
 const tag = (list, lump, more) => list.map((x, i) => ({ ...x, lump: lump + i, ...more }));
 
 /** A smooth face with a small chin over the figure's own, as [up, in front, at the side]. The eyes, a dot of a nose and a smile lie on it, each layer of an eye a little further out
@@ -25,7 +28,7 @@ function features(b) {
   /** A stroke along [side, up, half its width] points. */
   const line = (pts, out) => loft(pts.map(([x, y, h]) => [[-h, -2], [-h, out - 0.25], [0, out], [h, out - 0.25], [h, -2]].map(([v, o]) => at(x, y + v, o))));
   return tag(onHead(b, [
-    round(DIRS, rows.map((row) => DIRS.map((d) => [row[0], reach(d, row)]))),
+    soft(round(DIRS, rows.map((row) => DIRS.map((d) => [row[0], reach(d, row)])))),
     ...twice((s) => oval(s * 4.5, -2.2, 2.7, 3.7, 0.4)), ...twice((s) => oval(s * 4.3, -2.3, 2.1, 3.3, 0.75)), ...twice((s) => oval(s * 4.3, -2, 1.1, 1.9, 1, 10)), ...twice((s) => oval(s * 4.3 + 0.8, -0.5, 0.8, 1, 1.3, 8)),
     ...twice((s) => line([[1.5, -0.2, 0.3], [2.5, 1.2, 0.6], [4.3, 1.9, 0.8], [6.2, 1.2, 0.8], [7.5, -0.6, 0.6], [8.3, -0.7, 0.2]].map(([x, y, h]) => [s * x, y, h]), 1.1)),
     egg(at(0, -5.8, 0), [0.6, 0.6, 0.8], 6), line([[-1.7, -8, 0.2], [-0.9, -8.6, 0.42], [0, -8.8, 0.5], [0.9, -8.6, 0.42], [1.7, -8, 0.2]], 0.6),
@@ -34,10 +37,10 @@ function features(b) {
 
 /** The fringe, a lock before either ear, and the two tails. Below a hat the tails are tied lower, and the fringe is left out. */
 function locks(b, g) {
-  const y = g.under ? Math.min(7, rimAt(g, 90) - 4.5) : 7, tail = (s) => rope([[s * 8, y, -3], [s * 13, y + 1.4, -4], [s * 17.4, y + 0.6, -5], [s * 20.6, y - 5, -6], [s * 21.6, y - 13, -6.6], [s * 20.4, y - 21, -6.6], [s * 18.6, y - 27, -5.6], [s * 19.6, y - 31, -4.6]], [2.4, 2.6, 4.6, 5.4, 5.2, 4.2, 2.8, 1], 8);
-  const top = g.under ? Math.min(5, rimAt(g, 60) - 4) : 5, side = (s) => rope([[s * (g.under ? 8.6 : 9.6), top, 6.6], [s * 10.6, Math.min(-1, top - 3), 6.4], [s * 10.4, -8, 6.4], [s * 9.4, -13.6, 6.8]], [2.2, 2.3, 2, 0.7], 6);
-  const fringe = [[-7.4, 3.2, 9.6], [-3.9, 3.4, 12.4], [0.2, 2.6, 13.4], [4.2, 3.5, 12.2], [7.6, 3, 9.4]].map(([x, low, z]) => rope([[x * 0.72, 12.4, z - 3.4], [x * 0.94, 8.6, z + 0.2], [x, 5.6, z + 0.5], [x * 1.04, low, z]], [2.4, 2.7, 2.1, 0.7], 6));
-  return [...tag(onHead(b, twice(tail)), FOAM, { least: 2 }), ...tag(onHead(b, twice(side)), FOAM + 2), ...(g.under ? [] : tag(onHead(b, fringe), FOAM + 4))];
+  const y = g.under ? Math.min(7, rimAt(g, 90) - 4.5) : 7, tail = (s) => rope([[s * 8, y, -3], [s * 13, y + 1.4, -4], [s * 17.4, y + 0.6, -5], [s * 20.6, y - 5, -6], [s * 21.6, y - 13, -6.6], [s * 20.4, y - 21, -6.6], [s * 18.6, y - 27, -5.6], [s * 19.6, y - 31.4, -4.6]], [2.4, 2.6, 4.6, 5.4, 5.2, 4.2, 2.8, 0.7], 12);
+  const top = g.under ? Math.min(5, rimAt(g, 60) - 4) : 5, side = (s) => soft(rope([[s * (g.under ? 7.4 : 8), top + (g.under ? 0 : 2), 6], [s * (g.under ? 8.6 : 9.5), top - 0.4, 6.6], [s * 10.6, Math.min(-1, top - 3.4), 6.4], [s * 10.5, -6.6, 6.4], [s * 10, -11, 6.6], [s * 9.4, -14, 6.8]], [1.2, 2.1, 2.3, 2.1, 1.4, 0.4], 8));
+  const fringe = [[-7.4, 3.2, 9.6], [-3.9, 3.4, 12.4], [0.2, 2.6, 13.4], [4.2, 3.5, 12.2], [7.6, 3, 9.4]].map(([x, low, z]) => soft(rope([[x * 0.5, 13, z - 7], [x * 0.74, 12.2, z - 3.2], [x * 0.94, 8.8, z + 0.1], [x, 5.8, z + 0.5], [x * 1.03, 3.9 + (low - 3) * 0.6, z + 0.2], [x * 1.05, low - 0.3, z - 0.1]], [1.2, 2.4, 2.7, 2.1, 1.2, 0.4], 8)));
+  return [...tag(onHead(b, twice(tail).map(soft)), FOAM, { least: 2 }), ...tag(onHead(b, twice(side)), FOAM + 2), ...(g.under ? [] : tag(onHead(b, fringe), FOAM + 4))];
 }
 function bows(b, g) { const y = g.under ? Math.min(7, rimAt(g, 90) - 4.5) : 7; return tag(onHead(b, twice((s) => bow([s * 13, y + 1.6, -1.4], 0.86)).flat()), SOFT + 9); }
 
@@ -63,7 +66,7 @@ const socks = (b) => ['l', 'r'].map((s, i) => {
   const K = b.head['calf_' + s], A = b.head['foot_' + s], d = A.clone().sub(K).normalize(), o = K.clone().addScaledVector(d, 5 * CM), mid = [0, 0, 0], ring = []; let r = 0;
   for (let v = 0; v < b.count; v++) { const p = [0, 1, 2].map((q) => b.pos[v * 3 + q]); if (p[0] * o.x > 0 && Math.abs(p[1] - o.y) < 3.5 * CM) ring.push(p); }
   for (const q of [0, 2]) mid[q] = (Math.min(...ring.map((p) => p[q])) + Math.max(...ring.map((p) => p[q]))) / 2; for (const p of ring) r = Math.max(r, Math.hypot(p[0] - mid[0], p[2] - mid[2]));
-  return { ...drum([mid[0], o.y, mid[2]], d.toArray(), 12, [[-2, r - 1.2 * CM], [-1.7, r + 0.3 * CM], [1.7, r + 0.4 * CM], [2, r - 1.2 * CM]].map(([t, x]) => [t * CM, x])), w: on(b, 'calf_' + s), s: o.toArray(), lump: SOFT + 15 + i };
+  return { ...soft(drum([mid[0], o.y, mid[2]], d.toArray(), 16, [[-2, r - 1.2 * CM], [-1.9, r - 0.1 * CM], [-1, r + 0.45 * CM], [1, r + 0.5 * CM], [1.9, r - 0.1 * CM], [2, r - 1.2 * CM]].map(([t, x]) => [t * CM, x]))), w: on(b, 'calf_' + s), s: o.toArray(), lump: SOFT + 15 + i };
 });
 
 export const WAIFU = { socks, waifuFace: features, waifuLocks: locks, waifuBows: bows, frill, sash, brooch };
@@ -72,11 +75,10 @@ export const WAIFU_MODES = {
     parts: {
       frill: { solid: 'frill', bare: 'head' }, locks: { solid: 'waifuLocks', strand: true }, bows: { solid: 'waifuBows', strand: true }, face: { solid: 'waifuFace' },
       sash: { solid: 'sash', bare: 'any' }, brooch: { solid: 'brooch', bare: 'top' },
-      hair: { patch: 'hair', least: 1.2, crown: 3.4, columns: [0, 24, 46, 64, 75, 88, 106, 124, 152, 180], rise: [0, 0.28, 0.56, 0.84], rows: [
-        [2, 2, 1.8, 1.5, 1.3, 1.4, 1.4, 1.4, 1.4, 1.4], [3.4, 3.4, 3, 2.6, 2.3, 2.2, 2.2, 2.2, 2.4, 2.4], [4, 4, 3.8, 3.6, 3.4, 3.2, 3.2, 3.2, 3.4, 3.4], [3.8, 3.8, 3.8, 3.7, 3.6, 3.6, 3.6, 3.6, 3.6, 3.6]] },
+      hair: cap({ at: [0, 24, 46, 70, 92, 124, 180], crown: 3.4, thick: [[0, 2, 2, 1.8, 1.4, 1.4, 1.4, 1.4], [0.28, 3.4, 3.4, 3, 2.4, 2.2, 2.2, 2.4], [0.56, 4, 4, 3.8, 3.5, 3.2, 3.2, 3.4], [0.84, 3.8, 3.8, 3.8, 3.7, 3.6, 3.6, 3.6]] }),
       socks: { solid: 'socks', bare: 'bottom' },
-      flap: { bare: 'any', top: 9, bottom: -5.5, ease: 1.8, hang: 0.5, over: 1.2, panel: [[-5.5, 9.5], [0, 10.4], [9, 8.6]] },
       band: { bare: 'any', top: 13, bottom: 7, ease: 1.6, hang: 0.1, over: 2.6 },
+      flap: { bare: 'any', top: 9, bottom: -5.5, ease: 1.8, hang: 0.5, over: 1.2, panel: [[-5.5, 9.5], [0, 10.4], [9, 8.6]] },
       bib: { bare: 'top', top: 36, bottom: 7, ease: 1.6, hang: 0.3, over: 1.2, panel: [[7, 8.6], [20, 9], [30, 8.4], [36, 7]] },
       bodice: { bare: 'top', neck: true, bottom: -6.5, sleeve: 0.5, ease: 1.3, hang: 0.2, flare: 2.4 },
       hem: { bare: 'any', patch: 'skirt', joins: 'bodice', from: -6.5, leg: 0.94, ease: 2, flare: 8 },

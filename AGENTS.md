@@ -37,6 +37,7 @@ Files go to `test/tmp/agent/` (`--out=` for elsewhere).
 - `drag` and `turn` call the posing code directly. To test the pointer itself, use `mouse` and `key`; `where` says where the dots are on the page.
 - `screenshot` is the whole page in the chosen look; `picture` is the figure alone in plain colours, from any side.
 - `click` presses any button that has no command of its own.
+- To judge shapes, `node test/contact.mjs sheet.json out.png` puts many close views on one picture, in grey under a low light, as a print shows its facets. The head of that file explains the JSON.
 
 In a browser that is already open, such as `npm start`, the same commands work in the page: `await muster.run(["shuffle", "state"])`. Not there: `screenshot`, `mouse`, `key`, `viewport`, `reload`, `reset`.
 Changing the body starts the page again; the answer then has what is `left` to send. That browser holds the user's own figures, so save and delete with care.
@@ -48,6 +49,6 @@ In a test: `import { open } from '../muster.mjs'; const app = await open(); awai
 - A new garment, prop, pose, look or slider is in the commands by itself. A new kind of button needs a command in `src/skin2/control.js`: an entry in `HELP` and one in `DO`, and a try in `test/muster.mjs`, which fails for commands it does not use.
 - Run `npm test` after every change: about a minute, on all three bodies. It exports a few outfits, poses, props and shuffled figures and runs `test/muster.mjs`, which tries every command (alone: `node test/muster.mjs`, about 40 seconds). If it says `skipped`, it found no Chrome or Edge, so only the shapes were tested, not the buttons and commands.
 - It is a sample. After a change to one part, also run the test of that part in full: DEVELOPMENT.md names it. Those check the shapes without a browser.
-- After adding or changing a garment, costume or prop, run `node test/thin.mjs --only=<its id>` with `BODY=Male`, `Female` and `Heavy`: it names the pieces that are too thin to print. It is not part of `npm test`.
+- After adding or changing a garment, costume or prop, look at it with `test/contact.mjs` in a few poses on all three bodies, and run `node test/thin.mjs --only=<its id>` with `BODY=Male`, `Female` and `Heavy`: it names the pieces that are too thin to print. It is not part of `npm test`.
 - `npm run build` before handing over: it makes `dist/mini-muster.html`, which is in git, and the pictures on the buttons (without them the buttons in a screenshot are empty).
 - The classic app (`?classic=1`) is not covered by any of this. `npm run test:classic` checks its shapes and takes 10 to 20 minutes; run it after a change to `src/solid.js`, which both apps use, or to the classic files.

@@ -48,7 +48,7 @@ for (const set of sets) {
     body.set(body.handed.lost ? land(body, pose) : pose);
     if (!M) { meshes.push({ body: LOOK, wear: set.join('+'), pose: n, pos: Array.from(body.skin(body.worn), (v) => +v.toFixed(3)), idx: [...body.worn.idx] }); continue; }
     let r, h, open;
-    for (h of [0.2, 0.23, 0.27]) { const s = solidify({ pos: body.skin(body.worn), idx: body.worn.idx }, h, 0.01); r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], EXPORT); if (r.solid && r.pieces === 1) break; }
+    for (h of [0.2, 0.23, 0.27]) { const s = solidify(body.surface(body.skin(body.worn)), h, 0.01); r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], EXPORT); if (r.solid && r.pieces === 1) break; }
     runs++; open = openEdges(r.stl); tall[n] = r.size[1];
     if (!r.solid || r.pieces !== 1 || open) { bad++; console.log(`  PROBLEM ${label} ${n}: closed ${r.solid}, ${r.pieces} pieces, ${open} open edges`); }
   }

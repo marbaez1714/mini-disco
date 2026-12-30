@@ -1,7 +1,7 @@
 // Limbs that are gone, for the zombie: any arm or leg ends halfway down (`half`) or near the body (`none`), in a stump with the bone sticking out. Which ones is part of what is
 // worn, as garments without a shape (`leg_r-half`), so undo, saved figures and the tests know them as they know clothes; a mode allows them with `limbs` (modes.js), the ones it starts with.
 // The figure is dressed whole and cut afterwards: all there is of the limb past the cut, skin, sleeve and shoe, is pressed flat against it. So any clothes will do, and poses stay those of the whole body.
-import { CM, FOAM, drum, egg, on, rope, spike } from './mode-kit.js';
+import { CM, FOAM, drum, egg, horn, on, rope } from './mode-kit.js';
 
 export const LIMBS = { arm_l: 'Left arm', arm_r: 'Right arm', leg_l: 'Left leg', leg_r: 'Right leg' }, LEVELS = { whole: 'Whole', half: 'Half', none: 'Gone' };
 export const LIMB_WEAR = Object.fromEntries(Object.keys(LIMBS).flatMap((slot) => Object.entries(LEVELS).map(([level, label]) => [`${slot}-${level}`, { label, slot, limb: level }])));
@@ -39,10 +39,10 @@ export function without(b, ids) {
 /** What is left of a limb: raw meat with a ragged rim, and what sticks out of it, always five pieces. A forearm keeps a clean bone with its knuckle, the others are snapped. */
 function stump({ kind, level, o, d, r }) {
   const k = Math.min(1.5, Math.max(0.8, r / (4 * CM))), at = (t, x = 0) => add(add(o, d, t * CM), n, x * CM), l = Math.hypot(d[0], d[1]) || 1, n = [d[1] / l, -d[0] / l, 0], m = (kind === 'leg' ? 0.8 : 1) * k;
-  const meat = drum(at(-3), d, 10, [[0, 0.88 * r], [2.4 * CM, 1.18 * r], [(2.4 + 1.4 * m) * CM, 1.04 * r], [(2.4 + 2.4 * m) * CM, 0.58 * r]]), c = (x) => x * CM;
-  if (kind === 'arm' && level === 'half') return [meat, rope([at(0), at(7), at(12), at(14.4)], [2, 1.8, 2.2, 1].map(c), 7), ...[1.5, -1.5].map((x) => egg(at(12.6, x), [2, 2, 2].map(c), 7)), spike(at(1, -2.6), at(8, -3.4), c(1.6), 5)];
+  const meat = drum(at(-3), d, 16, [[0, 0.88 * r], [2.4 * CM, 1.18 * r], [(2.4 + 1.4 * m) * CM, 1.04 * r], [(2.4 + 2.4 * m) * CM, 0.58 * r]]), c = (x) => x * CM;
+  if (kind === 'arm' && level === 'half') return [meat, rope([at(0), at(7), at(12), at(14.4)], [2, 1.8, 2.2, 1].map(c), 10), ...[1.5, -1.5].map((x) => egg(at(12.6, x), [2, 2, 2].map(c), 10)), horn(at(1, -2.6), at(8, -3.4), c(1.6))];
   const long = kind === 'leg' ? 6.4 : 8, w = (kind === 'leg' ? (level === 'half' ? 2.3 : 2.9) : 2.1);      // short on a leg: it may have to stand on it
-  return [meat, rope([at(0), at(long * 0.6), at(long)], [w, w * 0.9, w * 0.96].map(c), 7), spike(at(long - 1.6, w * 0.45), at(long + 2.6, w * 0.62), c(w * 0.55), 5), spike(at(long - 1.6, -w * 0.4), at(long + 1.2, -w * 0.5), c(w * 0.6), 5), spike(at(0, -w * 1.7), at(long * 0.75, -w * 1.9), c(1.7), 5)];
+  return [meat, rope([at(0), at(long * 0.6), at(long)], [w, w * 0.9, w * 0.96].map(c), 10), horn(at(long - 1.6, w * 0.45), at(long + 2.6, w * 0.62), c(w * 0.55)), horn(at(long - 1.6, -w * 0.4), at(long + 1.2, -w * 0.5), c(w * 0.6)), horn(at(0, -w * 1.7), at(long * 0.75, -w * 1.9), c(1.7))];
 }
 /** All stumps of a body, as hard pieces for costumes.js. */
 export const stumps = (b) => Object.values(b.lost ?? {}).flatMap(({ solids, bone, o }, i) => solids.map((x, j) => ({ ...x, w: on(b, bone), s: o, least: Infinity, lump: FOAM + i * 5 + j })));

@@ -43,7 +43,7 @@ the test of that part, named in its section below. `npm run test:classic` checks
 
 | File | What it holds |
 |---|---|
-| `src/skin2/` | The app: `app.js` (screen, posing, export), `app.css` (its looks, on top of `src/style.css`, which it shares with the classic app), `bake-pictures.mjs` (the pictures on the buttons), `body.js` (the bodies and skinning), `shape.js` (body proportions), `bend.js` (joints bend without creases), `tree.js` (finds the nearest bit of skin quickly), `fit.js` (makes room for helmets and knee pads), `colours.js` (one plain colour per part, on screen only), `shaders.js` (the looks: Painted, Comic, Resin and so on), `drag.js` (dragging the dots, and turning a body part with the grip on its ring), `library.js` and `kit.js` (the poses), `vary.js` (variations of a pose), `props.js` (what the hands hold), `ways.js` (where a prop lies in the hand), `grip.js` (works out the fingers and thumb of each hold), `web.js` (the webbing that joins hand and prop), `looks/` (body data) |
+| `src/skin2/` | The app: `app.js` (screen, posing, export), `app.css` (its looks, on top of `src/style.css`, which it shares with the classic app), `bake-pictures.mjs` (the pictures on the buttons), `body.js` (the bodies and skinning), `shape.js` (body proportions), `bend.js` (joints bend without creases), `smooth.js` (makes smooth surfaces of the facets), `tree.js` (finds the nearest bit of skin quickly), `fit.js` (makes room for helmets and knee pads), `colours.js` (one plain colour per part, on screen only), `shaders.js` (the looks: Painted, Comic, Resin and so on), `drag.js` (dragging the dots, and turning a body part with the grip on its ring), `library.js` and `kit.js` (the poses), `vary.js` (variations of a pose), `props.js` (what the hands hold), `ways.js` (where a prop lies in the hand), `grip.js` (works out the fingers and thumb of each hold), `web.js` (the webbing that joins hand and prop), `looks/` (body data) |
 | `src/base/bases/` | Where the bodies and their bones are made in Blender, see `src/base/README.md`. The Blender scripts and most working pictures it names are not in the public repository; the finished bodies are in `src/skin2/looks/` |
 
 ### Putting it online
@@ -81,6 +81,17 @@ The Look button picks how it is all drawn: Painted (the first choice), Unpainted
 same in every look, and the pictures of saved figures and `skinMuster.snap` are always Plain. The Export screen is always Unpainted. To add one, give it an entry in `STYLES` in `src/skin2/shaders.js` and a
 branch in `SURFACE` (how the figure takes the light), `INK` (backdrop, outlines, folds) or `FINISH` (the whole picture). New meshes on the stand go through `painter.paint`.
 Only Hologram moves by itself (`moves`), at 30 pictures a second; it stands still for people who ask their system for less motion.
+
+### Smooth surfaces
+
+Bodies, clothes, costumes and props are modelled as coarse meshes, and poses, clothes and grips are worked out on those. Last of all `src/skin2/smooth.js` makes smooth surfaces of them (Loop subdivision), for the
+screen, the pictures and the STL alike: `body.surface()` for the figure, `hold` in `props.js` for a prop. Pieces whose facets would still show are divided further by themselves (`SHOWS`).
+
+- An edge that folds more than `CRISP` (65) degrees at rest stays sharp: a box, a blade, a sole. A garment or solid can have its own limit: `crisp: 30` in its entry, or `crisp(shape, 30)` from `gear.js`. Lower keeps
+  more edges, 180 rounds everything. A helper that makes a new solid out of an old one has to pass `crisp` on. Bare skin has no sharp edges.
+- Give round things eight sides or more. With fewer they become lumps, or keep their edges.
+- Judge shapes by eye, in several poses and on all three bodies: `node test/contact.mjs sheet.json out.png` puts many close views on one picture, in grey under a low light, as a print shows its facets. The head of
+  that file says what goes into the JSON.
 
 ### Pictures on the buttons
 
@@ -122,7 +133,7 @@ Next to Clown mode (or `?wear=mascot,tshirt`), one or the other: a plush bear su
 
 Shark, Chicken, Frog, Hot dog and T. rex (`gear-mascots.js`), Zombie, Robot, Astronaut, Skeleton and Werewolf (`gear-monsters.js`), Baby, Garden gnome, Muscle and Wizard's mistake
 (`gear-people.js`) and Waifu (`gear-waifu.js`), all in `src/skin2`. `modes.js` lists them and says what an entry can hold: the clothes it hides, how hats fit its head, its hands, build, colours, pose, cries, sound
-and what to click. To add one, add an entry; the button, the pose, Shuffle and the tests pick it up. `mode-kit.js` has the shapes (`egg`, `snout`, `rope`, `spike`, `fin`, `crate`) and the places to put them (`onHead`, `trunk`, `onFeet`).
+and what to click. To add one, add an entry; the button, the pose, Shuffle and the tests pick it up. `mode-kit.js` has the shapes (`egg`, `snout`, `rope`, `horn`, `spike`, `lock`, `fin`, `crate`, `patch` for a piece lying on the clothes, with `surface` to find them) and the places to put them (`onHead`, `trunk`, `onFeet`).
 
 - Baby, gnome, muscle, skeleton, werewolf, waifu and T. rex bring a `frame`: another build for the bare body itself (`framed` in `shape.js`), with the user's own sliders on top. The poses are then those of another body, so the app works them out again (`rebuilt` in `app.js`), and tests take theirs from `test/poses.mjs`.
 - The zombie is plain on purpose: green skin, torn clothes and the bones of missing limbs, no added face, sounds or jokes. It can do without any arm or leg: under its picture there is a row for each, Whole, Half or Gone (`limbs` in its entry says what it starts with). A missing limb is worn like a garment (`?wear=zombie,arm_l-whole,leg_r-none`), so undo, saved figures and `--wear` in the tests know it. `limbs.js` cuts the figure after it is dressed, so any clothes will do; a hand that is gone holds nothing, and the figure is let down onto what is left of its legs (`lowest` in `body.js`). `ragged` tears the hems of whatever is worn.
@@ -136,7 +147,7 @@ and what to click. To add one, add an entry; the button, the pose, Shuffle and t
 ### Props
 
 A mug, phone, walking stick, tools, weapons and more in either hand (Props in the app, or `?props=mug:rim,stick` for left, right). They are in `src/skin2/props.js`,
-`props-everyday.js`, `props-fantasy.js` and `props-more.js` (frying pan, first-aid case); to add one, add an entry to `PROPS` with its `grips`, and the app's buttons, the pictures and the tests pick it up.
+`props-everyday.js`, `props-fantasy.js` and `props-more.js` (frying pan, first-aid case), made of the building blocks in `solids.js`; to add one, add an entry to `PROPS` with its `grips`, and the app's buttons, the pictures and the tests pick it up.
 
 - **Grips.** Every prop has four, picked under Grip once a hand holds it: a mug by the handle, round the side, from above or on the palm. A grip is fixed: the prop lies in one place in the hand, and
   neither it nor the fingers move when the figure is posed. `ways.js` has the places to choose from (`fist`, `capped`, `tray`, `pinch`, `hugged`, `backed`, `hung`, `crook`). What a hand holds is

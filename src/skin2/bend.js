@@ -159,6 +159,28 @@ export function unfold(d, P, turns) {
   return out;
 }
 
+const EASE = 14;         // rounds of easing where a raised arm meets the trunk
+/** What was the pit of a hanging arm keeps its fold when the arm goes up, and the arm looks plugged into the shoulder. So there the skin eases out, in and partly back out again
+ *  so that the shoulder does not melt away. `up`: how far each arm is raised, 0 to 1. Adds to `move`, from the skinned shape P. */
+export function easeArms(d, P, move, up) {
+  if (!up.some((x) => x > 0)) return move;
+  const { list, much } = seams.get(d) ?? seam(d), at = Float64Array.from(P, (x, i) => x + move[i]), to = new Float64Array(list.length * 3);
+  for (let k = 0; k < EASE * 2; k++) {
+    const f = k % 2 ? -0.22 : 0.5;
+    list.forEach(([v, near], i) => { const m = f * much[i] * up[d.pos[v * 3] > 0 ? 0 : 1]; for (let q = 0; q < 3; q++) { let x = 0; for (const w of near) x += at[w * 3 + q]; to[i * 3 + q] = at[v * 3 + q] + (x / near.length - at[v * 3 + q]) * m; } });
+    list.forEach(([v], i) => { for (let q = 0; q < 3; q++) at[v * 3 + q] = to[i * 3 + q]; });
+  }
+  for (const [v] of list) for (let i = v * 3; i < v * 3 + 3; i++) move[i] = at[i] - P[i]; return move;
+}
+/** The points that follow both an arm and the trunk, with those next to them, and how much each is eased. */
+const seams = new WeakMap();
+function seam(d) {
+  const { count: n, idx, si, sw, skinNames } = d, near = Array.from({ length: n }, () => new Set()), arm = skinNames.map((b) => /^(upperarm|uptwist)_/.test(b)); for (let i = 0; i < idx.length; i++) near[idx[i]].add(idx[i % 3 === 2 ? i - 2 : i + 1]).add(idx[i % 3 ? i - 1 : i + 2]);
+  let m = Float64Array.from({ length: n }, (_, v) => { let a = 0; for (let k = v * 4; k < v * 4 + 4; k++) if (arm[si[k]]) a += sw[k]; return Math.min(1, 6 * a * (1 - a)); });
+  for (let k = 0; k < 2; k++) m = m.map((x, v) => { let s = 0; for (const w of near[v]) s += m[w]; return (x + s / near[v].size) / 2; });
+  const list = [], much = []; m.forEach((x, v) => { if (x > 0.01) { list.push([v, [...near[v]]]); much.push(x); } }); const out = { list, much }; seams.set(d, out); return out;
+}
+
 /** The turn that best carries each point's resting edges onto the ones it has now (Mueller et al. 2016), from the last one. */
 function fit(X, q, ends, c, e) {
   const S = new Float64Array((q.length / 4) * 9);

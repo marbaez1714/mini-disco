@@ -6,7 +6,7 @@ import { Body } from '../src/skin2/body.js';
 import { land } from '../src/skin2/retarget.js';
 import { posesFor } from './poses.mjs';
 const [wear, pose] = process.argv.slice(2), set = wear.split('+'), body = new Body(); body.wear(set); body.set(land(body, posesFor(set)[pose]));
-const M = await Module(); M.setup(); const mm = (32 / 96.57) * EYE_H, P = body.skin(body.worn), s = solidify({ pos: P, idx: body.worn.idx }, 0.2, 0.01), r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], { mm, mount: 'none', press: 0 });
+const M = await Module(); M.setup(); const mm = (32 / 96.57) * EYE_H, P = body.skin(body.worn), s = solidify(body.surface(P), 0.2, 0.01), r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], { mm, mount: 'none', press: 0 });
 const d = new DataView(r.stl), n = d.getUint32(80, true), id = new Map(), at = [], up = [], find = (x) => { while (up[x] !== x) x = up[x]; return x; }, key = (o) => { const p = [0, 4, 8].map((k) => d.getFloat32(o + k, true)), k = p.join(); if (!id.has(k)) { id.set(k, at.length); up.push(at.length); at.push(p); } return id.get(k); };
 for (let i = 0; i < n; i++) { const [a, b, c] = [12, 24, 36].map((k) => key(84 + i * 50 + k)); up[find(a)] = find(b); up[find(b)] = find(c); }
 const g = new Map(); at.forEach((p, i) => { const k = find(i); if (!g.has(k)) g.set(k, []); g.get(k).push(p); });

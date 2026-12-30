@@ -25,7 +25,7 @@ const LIMIT = 0.6, SMALL = { mug: 0.4, phone: 0.4, bag: 0.4 };
 const MOST = 0.06;
 // Thin on purpose: the most in one place on any of the bodies.
 const ON_PURPOSE = {
-  'clown.ruff': 0.85,      // the user calls clown mode perfect, so it stays as it is: the pleats of the ruff (0.83 on the woman, 0.04 and 0.06 on the others)
+  'clown.ruff': 0.15,      // the user calls clown mode perfect, so its shapes stay as they are: the pleats of the ruff (0.13 on the woman)
   'clown.hat': 0.07,       // and the stalk of the daisy on its hat (0.06)
 };
 const SHARES = 3, MM = 32 / 96.57, EXPORT = { mm: MM * EYE_H, mount: 'none', press: 0 };      // MM: one unit; EXPORT: as makeStl in src/skin2/app.js
@@ -139,7 +139,7 @@ function piecesOf(held, hold) {
 }
 /** The figure as the app exports it. */
 function exported(held) {
-  const s = solidify({ pos: body.figure(), idx: body.worn.idx }, 0.2, 0.01), solids = [...held.l, ...held.r]; if (!solids.length) return s;
+  const s = solidify(body.surface(), 0.2, 0.01), solids = [...held.l, ...held.r]; if (!solids.length) return s;
   const { stl } = buildStl(M, [{ ...s, bone: 'hips', type: 'body' }, ...solids.map((x) => ({ ...x, bone: 'hand', type: 'prop' }))], EXPORT), d = new DataView(stl), n = d.getUint32(80, true) * 3, pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const o = 84 + Math.floor(i / 3) * 50 + 12 + (i % 3) * 12, at = (k) => d.getFloat32(o + k * 4, true) / MM; pos[i * 3] = at(0); pos[i * 3 + 1] = at(2); pos[i * 3 + 2] = -at(1); }      // z is up in the file
   return { pos, idx: Uint32Array.from({ length: n }, (_, i) => i) };

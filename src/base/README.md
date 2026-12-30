@@ -7,7 +7,7 @@ All three are the same mesh (2,711 points, 5,418 triangles, same order), so they
 948 of the points are placed by hand; `refine.py` halves whole rows of the faces between them (hands, feet, ears, nose and the
 fold between the legs stay as placed), so the facets run in even bands along and round the body instead of a random scatter. It then evens the rows out and makes each
 four-sided face flat. A coarser or finer body is one number, `LEAST` (rows with edges longer than this, in cm, are halved): change it, then run `export.py` and `bake.py`.
-A-pose, facing -Y, feet on the floor, flat facets. Back views are not referenced: they were designed here.
+A-pose, facing -Y, feet on the floor. The facets are only the control mesh: the app makes a smooth surface of them (`src/skin2/smooth.js`) and first eases out the ridges between them (`calm`; not on hands, feet and face). Back views are not referenced: they were designed here.
 The woman's neck is 3 cm shorter than her reference: `NECK` in `female.py`. The head comes down whole and nothing below the neck changes; lower her height in `BODIES` by the same share (`build.py`). It is taken
 out after `refine.py` has cut the mesh, so the other bodies stay exactly as they are.
 Her arms and legs are thickened for printing in the same way, loop by loop: `THICK` in `female.py`. At 32 mm (the man's height) her elbows are 1.6 mm thick, her knees 1.8 mm and her wrists
@@ -24,7 +24,7 @@ the crease, so a figure posed in Blender needs a union before printing (the app'
 
 In the app a pose is skinned first and then settled (`src/skin2/bend.js`): near a joint every edge keeps its length and direction as well as it can, and
 struts through the body keep its thickness, so armpits, groins, hips, elbows and knees bend without creases or dents. Clothes go along with the skin under
-them. `docs/base/bending-before-after.png` shows the difference. The screen, the export and the poses all use that same shape.
+them. Where a raised arm meets the trunk the skin is eased out as well (`easeArms`), or it would keep the fold of the armpit and the arm would look plugged in. `docs/base/bending-before-after.png` shows the difference. The screen, the export and the poses all use that same shape.
 
 In the app these are the only bodies: pick Male, Female or Heavyweight under Body (`?look=Male`, `Female`, `Heavy`). The clothed
 classic figure is behind `?classic=1`; the earlier models (app data, GLB exports and `mm-base.blend`) were deleted on 2026-12-21, so the notes on them
@@ -83,7 +83,7 @@ Sleeve points that follow different bones are not merged either (`PULL`), or the
 ### Shoes and hair (`src/skin2/patches.js`)
 
 These have shapes of their own, so the skin inside the hem is taken away and a few hand-placed rings of points are sewn to the cut edge:
-still one closed surface, nothing hidden inside, and big flat facets by design (no softening).
+still one closed surface, nothing hidden inside, without the softening that cloth gets.
 
 - **Shoes** (`patch: 'shoe'`): outline taken from the body's own foot (`LAST`: tip over the big toe, narrow waist), a low toe cap with the instep rising behind it (`vamp`: heights of cap tip, cap sides, instep front, instep sides), and a heel (`arch`: how far the sole lifts in front of it). The sole has its own colour (`shoes.sole`). The underside of the sole is where the bare sole
   was, so poses and the figure's height do not change; the sole's thickness is in the side wall. A toe or heel that reaches past the bare

@@ -17,7 +17,7 @@ export const ROUND = 0.9;
 export const INSET = 0.4;
 const ENOUGH = 30, EASE = 0.1;
 const FULL = 1.5;                      // 2 is a true round; lower fills the corner more and closes wider slits
-const STEP = 0.3, UNDER = 0.1, FLAT = 0.1, CAP = Math.fround(ROUND + STEP), WRIST = 0.4, BLOCK = 4;      // the grid; how far inside shut-in air counts as; how flat its facets are; where the hand begins
+const STEP = 0.3, UNDER = 0.1, FLAT = 0.02, CAP = Math.fround(ROUND + STEP), WRIST = 0.4, BLOCK = 4;      // the grid; how far inside shut-in air counts as; how flat its facets are; where the hand begins
 
 /** The webbing for a grip on body `d`: a closed solid { pos, idx } in the hand's terms, or null if there is nothing to fill. */
 export const web = (d, h, grip) => (grip.web === undefined ? (grip.web = tight(make(skin(d, h, grip), feels(grip)), (w) => { const { palm, fingers, thumb } = weld(d, h, grip, w); return palm + thumb + fingers.reduce((a, b) => a + b); })) : grip.web);

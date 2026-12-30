@@ -1,4 +1,4 @@
-// More hair, and beards. The caps are cut into the scalp like the crop, bob and bun (patches.js: `hair`); what stands off the head is
+// Hair and beards. The caps are cut into the scalp (`cap` here, `hair` in patches.js); what stands off the head is
 // either grown out of the cap (the curtain of long hair) or a closed solid sunk into it (a ponytail, a mohawk's crest, beards), which
 // the export joins. Heads differ, and so do faces: a beard finds nose, chin and jaw on the body's own surface.
 // Heights in cm above the eyes, on the 180 cm man, fitted to each head. Free-standing parts are 4.5 cm thick or more (0.8 mm at 32 mm).
@@ -12,45 +12,93 @@ const add = (a, b, k = 1) => a.map((x, i) => x + b[i] * k), dot = (a, b) => a[0]
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const along = (pts, x) => { let i = 1; while (i < pts.length - 1 && x > pts[i][0]) i++; const [a, b] = [pts[i - 1], pts[i]]; return lerp(a[1], b[1], clamp((x - a[0]) / (b[0] - a[0]))); };
 
+/** A smooth curve through [x, y] points, level at both ends: of a head, the two sides mirror one another there. */
+const curve = (pts, x) => {
+  let i = 1; while (i < pts.length - 1 && x > pts[i][0]) i++; const n = pts.length - 1, [p, q] = [pts[i - 1], pts[i]], h = q[0] - p[0], t = clamp((x - p[0]) / h), tilt = (k) => (k === 0 || k === n ? 0 : (pts[k + 1][1] - pts[k - 1][1]) / (pts[k + 1][0] - pts[k - 1][0]));
+  return p[1] * (1 + 2 * t) * (1 - t) ** 2 + q[1] * t * t * (3 - 2 * t) + h * (tilt(i - 1) * t * (1 - t) ** 2 - tilt(i) * t * t * (1 - t));
+};
+
 /** `lump` of these solids. SOFT and up: gives way point by point like the hair of a cap. TAIL: swings as one piece (see fallHair). */
 export const SOFT = 200, TAIL = 254;
 const headOnly = (b) => b.skinNames.map((n) => +(n === 'head'));
 
 // --- ponytail -----------------------------------------------------------------------------------------------------------------
 // Sideways view of the tail, from where it is tied: [backwards, down, half its width]. The tie is the narrow place.
-const TAILS = [[-3, 1, 2.4], [1.6, -0.6, 2.4], [4.4, 0.2, 4], [7, 4.8, 4.7], [7.6, 11.6, 4.7], [6.6, 18.6, 4], [4.8, 24, 2.4]];
+const TAILS = [[-3, 1, 2.7], [0.2, -0.6, 2.4], [2.6, -1.2, 2.9], [5.2, -0.2, 4], [7.2, 2.8, 4.7], [8.2, 7.2, 4.9], [8, 12.4, 4.7], [7, 18, 4.1], [5.8, 22.4, 3.1], [4.8, 25.4, 1.7]], SIDES = 12;
 function ponytail(b, g) {
   const { eye, k, c, reach } = skull(b), U = k * CM, high = g.under ? along(g.under, 180) - 5 : g.tied;      // under a hat it comes out below the rim
   const up = Math.atan2(eye + high * U - c[1], 9 * U), d = [0, Math.sin(up), -Math.cos(up)], tie = add(c, d, reach(d) + 0.6 * U);
   const path = TAILS.map(([z, y]) => [0, tie[1] - y * U, tie[2] - z * U]);
   const rings = path.map((p, i) => {
     const t = unit(add(path[Math.min(i + 1, path.length - 1)], path[Math.max(i - 1, 0)], -1)), v = cross([1, 0, 0], t), r = TAILS[i][2] * U;
-    return Array.from({ length: 8 }, (_, n) => { const a = (n / 8) * 2 * Math.PI; return add(add(p, [Math.sin(a) * r * 1.08, 0, 0]), v, Math.cos(a) * r); });
+    return Array.from({ length: SIDES }, (_, n) => { const a = (n / SIDES) * 2 * Math.PI; return add(add(p, [Math.sin(a) * r * 1.08, 0, 0]), v, Math.cos(a) * r); });
   });
-  return [{ ...loft(rings), w: headOnly(b), s: tie, lump: TAIL }];
+  return [{ ...loft(rings), crisp: 110, w: headOnly(b), s: tie, lump: TAIL }];
 }
 
 // --- mohawk ---------------------------------------------------------------------------------------------------------------------
-// A crest from the forehead over the top to the nape: [direction in degrees from straight ahead, how high it stands].
-const CREST = [[34, 3.4], [48, 7.4], [66, 7], [84, 9.4], [104, 8.2], [124, 9.4], [144, 7], [164, 7], [184, 4.4], [200, 2.4]];
+// A crest from the forehead over the top to the nape: [direction in degrees from straight ahead, how high it stands], and across it [to the side, share of that height].
+const CREST = [[29, 0.6], [36, 4.8], [50, 7.6], [72, 8.4], [98, 9.2], [126, 9.2], [152, 7.6], [178, 5.2], [196, 2.6], [206, 0.4]], ACROSS = [[-2.8, 0], [-2.7, 0.4], [-2.3, 0.78], [-1.1, 1], [1.1, 1], [2.3, 0.78], [2.7, 0.4], [2.8, 0]];
 function crest(b, g) {
-  const { eye, k, wide, c, reach } = skull(b), U = k * CM, R = wide * CM, s = [], rows = [];
-  for (const [deg, high] of CREST) {
-    const d = [0, Math.sin(deg * RAD), Math.cos(deg * RAD)], r = reach(d), at = (l, x) => [x * R, c[1] + d[1] * l, c[2] + d[2] * l];
+  const { eye, k, wide, c, reach } = skull(b), U = k * CM, R = wide * CM, s = [], rows = [], [from, to] = [CREST[0][0], CREST.at(-1)[0]], N = 16;
+  for (let i = 0; i <= N; i++) {
+    const deg = lerp(from, to, i / N), high = curve(CREST, deg), d = [0, Math.sin(deg * RAD), Math.cos(deg * RAD)], r = reach(d), at = (l, x) => [x * R, c[1] + d[1] * l, c[2] + d[2] * l];
     if (g.under && c[1] + d[1] * r > eye + (along(g.under, deg < 90 ? 0 : 180) - 4) * U) continue;      // only what is below a hat's rim
-    rows.push([at(r - 2 * U, -2.7), at(r + high * U * 0.6, -2.6), at(r + high * U, -1.5), at(r + high * U, 1.5), at(r + high * U * 0.6, 2.6), at(r - 2 * U, 2.7)]);
-    s.push(...[-2.7, -2.6, -1.5, 1.5, 2.6, 2.7].map((x) => at(r - 2 * U, x)));
+    rows.push(ACROSS.map(([x, t]) => at(t ? r + high * U * t : r - 2 * U, x))); s.push(...ACROSS.map(([x]) => at(r - 2 * U, x)));
   }
   if (rows.length < 2) return [];
-  const solid = loft(rows); return [{ ...solid, w: headOnly(b), s: [...s, s[2], s.at(-3)], lump: SOFT, least: 3 * U }];
+  const solid = loft(rows); return [{ ...solid, crisp: 110, w: headOnly(b), s: [...s, s[3], s.at(-4)], lump: SOFT, least: 3 * U }];
 }
 
 // --- long hair: a curtain down the back ---------------------------------------------------------------------------------------------
 // It takes the place of the bob's lower edge at the back: down the inside from the cut edge, round the ends and up the outside to the
-// cap. The upper back carries it; fallHair lays it anew in every pose, from the cap's edge down the back.
-const FALLS = [-13, -18.5, -24.5, -31], ENDS = [10.6, 10.4, 7.6, 4.2, 0], RAGGED = [5, 2.4, 0.4, 0, 0.8], FOLDS = [0, 0.6, -0.5, 0.9, -0.4], THICK = 4.8, SWING = 18 * CM;
+// cap. It is on the head's bone like the cap, or their weights would mix where they meet; fallHair lays it
+// anew in every pose, from the cap's edge down the back.
+/** The lengths of its rows, and how far to the side its edge is at the end. */
+const STEPS = [2.4, 2.4, 2.4, 2.6, 2.8, 3.2, 3.6, 3.6, 3.2, 2.4], WIDE = 11.4, SWING = 18 * CM;
+/**
+ * Lays the curtain below the cap's edge `lips` (from side to side, seen from behind; `back`: how far back the body reaches at (x, y)). It first falls straight on from the cap, as wide as that,
+ * and so grows out of it without a step; further down it lies on the back like half a flat oval: its sides come down to the skin and are closed. The grooves of the cap go on to the end.
+ * `down`: where the head's own down points, to the side and forward for each step down: that is the way the hair leaves it.
+ * Returns the rows below the edge: `outer`, and `inner`, which is in the body or against the neck wherever that is near.
+ */
+function lay(lips, back, U, R, mid, aside = 0, down = [0, 0]) {
+  const n = (lips.length - 1) / 2, J = lips.map((_, j) => j), dirs = BOB.slice(-n - 1), sum = STEPS.reduce((a, x) => a + x, 0), last = STEPS.length;
+  // of each column: how far out it is (0 the middle, 1 the edge), how thick the hair is there, how deep its groove, and its length
+  const C = J.map((j) => { const i = Math.abs(j - n), d = dirs[n - i], f = (180 - d) / (180 - dirs[0]), round = Math.sqrt(1 - f ** 3.4), g = GROOVES.includes(d); return { x: Math.sign(j - n) * Math.sign(lips.at(-1)[0] - lips[0][0]) * f * WIDE * R, thick: lerp(0.8, 5, round) * U, all: lerp(3.4, 5.6, round) * U, groove: g ? 0.7 * U : 0, long: (1 - 0.26 * f ** 3) * (g ? 0.95 : 1) }; });
+  const rows = [lips], over = (x, a, b, n) => { let z = Infinity; for (let i = 0; i <= n; i++) z = Math.min(z, back(x, lerp(a, b, i / n))); return z; }; let gone = 0, ahead = 0;      // `over`: how far back the body reaches between two heights: a hood's rim is narrower than a row
+  STEPS.forEach((step, i) => {
+    gone += step; ahead += step * U * (1 - smooth(0, sum * 0.5, gone)); const s = smooth(0.12 * sum, sum * 0.94, gone), A = rows[i], end = i === last - 1 ? 1.1 * U : 0, x = J.map((j) => lerp(lips[j][0] + ahead * down[0], C[j].x + aside, s)), l = J.map((j) => step * C[j].long * U); let y = J.map((j) => A[j][1] - l[j]), z = [];
+    for (let k = 0; k < 2; k++) {
+      const hit = J.map((j) => over(x[j], y[j], A[j][1], 3));
+      // where there is no body behind a column, it goes on from the one nearer the middle
+      const on = []; for (const j of [...J.slice(n), ...J.slice(0, n).reverse()]) { const b = hit[j], near = j === n ? undefined : on[j + Math.sign(n - j)]; on[j] = b < Infinity ? (near < Infinity ? Math.min(b, near + 2 * U) : b) : near === undefined ? Infinity : near + 0.8 * U; }
+      z = J.map((j) => { const lie = on[j] + 1 * U - C[j].thick, free = lips[j][2] + ahead * down[1]; return Math.min(lie < Infinity ? lerp(free, lie, s) : free, hit[j] + 1 * U - C[j].thick); });
+      // (smoothed is what has changed since the cap's edge, not the locks of that)
+      let far = z.map((v, j) => v - lips[j][2]); for (let q = 0; q < 2; q++) far = far.map((v, j) => (j === 0 || j === 2 * n ? v : (far[j - 1] + 2 * v + far[j + 1]) / 4)); z = far.map((v, j) => v + lips[j][2]);
+      // the outer locks lie down on a broad shoulder or collar, rather than stand off it
+      for (const i of [3, 2, 1, 0]) for (const [j, k] of [[i, i + 1], [2 * n - i, 2 * n - i - 1]]) z[j] = Math.max(z[j], z[k] - lerp(4, 0.3, s) * U);
+      y = J.map((j) => A[j][1] - Math.sqrt(Math.max(l[j] ** 2 - 0.5 * ((z[j] - A[j][2]) ** 2 + (x[j] - A[j][0]) ** 2), (0.72 * l[j]) ** 2)));
+    }
+    rows.push(J.map((j) => [x[j], y[j], z[j] + end]));
+  });
+  // the bends down its length are soft ones
+  for (let q = 0; q < 2; q++) { const Z = rows.map((row) => row.map((p) => p[2])); for (let r = 1; r < last; r++) for (const j of J) rows[r][j][2] = (Z[r - 1][j] + 2 * Z[r][j] + Z[r + 1][j]) / 4; }
+  // no row lies much deeper than the one below it, or it would fold over a shoulder
+  for (let r = last - 1; r > 0; r--) for (const j of J) rows[r][j][2] = Math.min(rows[r][j][2], rows[r + 1][j][2] + 4.5 * U);
+  // whatever is under it stays well under it, all the way to the rows above and below
+  for (let r = 1; r <= last; r++) for (const j of J) if (j > 1 && j < 2 * n - 1) { const p = rows[r][j], h = over(p[0], (p[1] + rows[r - 1][j][1]) / 2, r < last ? (p[1] + rows[r + 1][j][1]) / 2 : p[1], 2); p[2] = Math.min(p[2], h - 2.6 * U); }
+  // and no groove becomes a slit
+  for (let r = 1; r <= last; r++) for (const j of J) if (C[j].groove) rows[r][j][2] = Math.min(rows[r][j][2], (rows[r][j - 1][2] + rows[r][j + 1][2]) / 2 + 0.6 * U);
+  const inner = rows.slice(1).map((row, i) => row.map((p, j) => {
+    const run = unit(add(rows[Math.min(i + 2, last)][j], rows[i][j], -1).map((v, q) => (q ? v : 0))), s = unit([-(p[0] - aside) * 0.6, 0, Math.max(3 * U, mid - p[2])]), in_ = unit([s[0], s[2] * Math.min(0, run[2]), s[2] * Math.max(0.3, -run[1])]);
+    const gap = back(p[0], p[1]) + 1 * U - p[2], all = C[j].all - (i === last - 1 ? 1.6 * U : 0); return add(p, in_, gap < 10 * U ? Math.max(all, gap / Math.max(0.5, in_[2])) : all);
+  }));
+  const outer = rows.slice(1).map((row, i) => row.map((p, j) => { const g = C[j].groove; return g ? [p[0], p[1], p[2] + g * smooth(0, 5, i + 1)] : p; }));
+  return { inner, outer };
+}
 function curtain(b, { at, add: put, falls }) {
-  const { eye, k, wide, c } = skull(b), U = k * CM, R = wide * CM, w = b.skinNames.map((n) => +(n === 'spine_03'));
+  const { eye, k, wide, c } = skull(b), U = k * CM, R = wide * CM, w = headOnly(b);
   // the trunk from behind: a corner and two sides of each facet, and the box round it
   const T = []; for (let t = 0, P = b.pos; t < b.idx.length; t += 3) {
     const i = b.idx[t] * 3, j = b.idx[t + 1] * 3, l = b.idx[t + 2] * 3; if (b.names[b.main[b.idx[t]]] === 'head') continue;
@@ -67,22 +115,14 @@ function curtain(b, { at, add: put, falls }) {
     }
     return z;
   };
-  const inner = [[], ...FALLS.map(() => [])], outer = inner.map(() => []); falls({ inner, outer });      // the first row of both: the cap's lower edge, which moves along
-  const last = FALLS.length - 1; let mid = null;                                                                       // the column down the middle belongs to both halves
+  const inner = [[], ...STEPS.map(() => [])], outer = inner.map(() => []); falls({ inner, outer });      // the first row of both: the cap's lower edge, which moves along
+  let mid = null, laid = null;                                                                          // the column down the middle belongs to both halves
   return (hem, lip, tri, zip) => {
-    const n = lip.length - 1, side = Math.sign(at(lip[0])[0]), cols = lip.map((id, j) => {
-      if (j === n && mid) return mid;
-      const L = at(id), O = [], I = []; let below = Infinity;
-      FALLS.toReversed().forEach((h, i4) => {
-        const r = last - i4;
-        const q = Math.round((j / n) * 4), share = (r + 1) / FALLS.length, y = eye + (h + RAGGED[q] * share) * U, t = smooth(L[1], eye + FALLS[2] * U, y), x = lerp(L[0], side * ENDS[q] * R, t);
-        const end = Math.min(c[2] - 11 * U, back(side * ENDS[q] * R, eye + FALLS[2] * U) - 3.6 * U), z = Math.min(lerp(L[2], end, clamp((L[1] - y) / (L[1] - eye - FALLS[2] * U))), back(x, y) - 3.6 * U, below + 4 * U + FOLDS[q] * U) - FOLDS[q] * U, o = [x, y, z], i = add(o, unit([-x * 0.6, 0, c[2] + 3 * U - z]), THICK * U); below = z;
-        for (const [list, p] of [[O, o], [I, i]]) list.unshift(put(p, { w, c: [0, 0, 0], mix: 1, s: add(p, [0, 0, -SWING]) }));
-      });
-      return j === n ? (mid = { O, I }) : { O, I };
-    });
-    const row = (k, r) => cols.map((x) => x[k][r]);
-    let from = hem; for (const to of [...FALLS.map((_, r) => row('I', r)), ...FALLS.map((_, r) => row('O', last - r)), lip]) { zip(from, to, at, tri); from = to; }
+    const n = lip.length - 1, L = lip.map(at), side = Math.sign(L[0][0]); laid ??= lay([...L, ...L.slice(0, n).reverse().map(([x, y, z]) => [-x, y, z])], back, U, R, b.head.neck_01.z + 3 * U);
+    const own = (p) => put(p, { w, c: [0, 0, 0], mix: 1, s: add(p, [0, 0, -SWING]) }), here = Math.sign(laid.outer[0][0][0]) === side ? (j) => j : (j) => 2 * n - j;
+    const cols = lip.map((_, j) => { if (j === n && mid) return mid; const [I, O] = [laid.inner, laid.outer].map((rows) => rows.map((row) => own(row[here(j)]))); return j === n ? (mid = { O, I }) : { O, I }; });
+    const row = (k, r) => cols.map((x) => x[k][r]), last = STEPS.length - 1;
+    let from = hem; for (const to of [...STEPS.map((_, r) => row('I', r)), ...STEPS.map((_, r) => row('O', last - r)), lip]) { zip(from, to, at, tri); from = to; }
     // its front edge, by the neck
     const { I, O } = cols[0]; tri(hem[0], I[0], lip[0]); tri(I[0], O[0], lip[0]);
     for (let r = 0; r < last; r++) { tri(I[r], I[r + 1], O[r]); tri(I[r + 1], O[r + 1], O[r]); }
@@ -119,10 +159,12 @@ export function face(b) {
   m.jaw = (deg) => { if (deg > 45) return lerp(m.jaw(45), m.mouth + 0.5 * U, clamp((deg - 45) / 30)); const top = m.mouth, r = wide(deg, top); let y = top; while (y > m.chin && wide(deg, y - step) > r - 2.2 * U * Math.cos(deg * RAD)) y -= step; return y; };
   faces.set(b, m); return m;
 }
+const JAW = [0, 6, 12, 19, 27, 35, 43, 51, 60, 68, 75];
 /** A beard round the jaw: per direction (from the middle outwards) where its top edge is (a height above the eyes, or 'lip': under the mouth), how far it stands out, and how far it hangs below the jaw. */
 function whiskers(b, spec) {
-  const F = face(b), { U, c, eye } = F, half = spec.map(([deg, top, out, drop]) => {
-    const jaw = F.jaw(deg), hi = typeof top === 'number' ? Math.max(eye + top * U, jaw + 1 * U) : F.mouth - 1.3 * U, mid = lerp(hi, jaw, 0.6), low = jaw - drop * U, r = (y) => F.wide(deg, y), R = Math.max(...[0.15, 0.35, 0.6, 0.85].map((t) => r(lerp(hi, jaw, t))), r(hi) - 1 * U);
+  const F = face(b), { U, c, eye } = F, given = spec.map(([deg, top, ...more]) => { const jaw = F.jaw(deg); return [deg, typeof top === 'number' ? Math.max(eye + top * U, jaw + 1 * U) : F.mouth - 1.3 * U, jaw, ...more]; }), between = (deg) => [1, 2, 3, 4].map((q) => curve(given.map((x) => [x[0], x[q]]), deg));
+  const half = JAW.map((deg) => {
+    const [hi, jaw, out, drop] = between(deg), mid = lerp(hi, jaw, 0.6), low = jaw - drop * U, r = (y) => F.wide(deg, y), R = Math.max(...[0.15, 0.35, 0.6, 0.85].map((t) => r(lerp(hi, jaw, t))), r(hi) - 1 * U);
     const o = [Math.sin(deg * RAD), Math.cos(deg * RAD)], at = (l, y) => [o[0] * l, y, c[2] + o[1] * l], inside = r(jaw - 3 * U);
     const deep = Math.min(inside - 1 * U, R + out * U - 5 * U), ring = [at(r(hi) - 2 * U, hi - 0.8 * U), at(Math.max(r(hi), r(hi - 0.8 * U)) + 0.5 * out * U, hi), at(R + out * U, mid), at(lerp(R + out * U, inside, 0.12), lerp(jaw, low, 0.55)), at(lerp(R + out * U, inside, 0.36), low), at(deep, Math.max(low + 1.2 * U, low + 0.4 * (jaw - low)))];
     return { ring, s: ring.map((p, i) => (i === 0 || i === 5 ? p : at(Math.max(2 * U, Math.min(r(clamp(p[1], jaw, hi)), R) - 1 * U), Math.max(p[1], jaw + 0.6 * U)))) };
@@ -132,7 +174,7 @@ function whiskers(b, spec) {
 }
 /** From under the nose out over the corners of the mouth: per place [how far to the side, height of its top and bottom edge next to the lip under the nose, how far it stands out]. */
 function moustache(b, spec) {
-  const F = face(b), { U, c } = F, ends = spec.map(([x, hi, lo, out]) => {
+  const F = face(b), { U, c } = F, ends = [0, 0.16, 0.33, 0.5, 0.67, 0.84, 1].map((t) => [0, 1, 2, 3].map((q) => curve(spec.map((p, i) => [i / (spec.length - 1), p[q]]), t))).map(([x, hi, lo, out]) => {
     const top = F.nose + hi * U, low = F.mouth + lo * U, y = (top + low) / 2, deg = Math.atan2(x, 11.6) / RAD, near = (h) => F.wide(Math.max(deg, 9), h), r = Math.min(near(top), near(low), near(y) + 0.5 * U), o = [Math.sin(deg * RAD), Math.cos(deg * RAD)], at = (l, h) => [o[0] * l, h, c[2] + o[1] * l], R = near(y) + out * U;
     return { ring: [at(r - 2 * U, top), at(R - 0.7 * U, top), at(R, lerp(top, low, 0.55)), at(R - 0.5 * U, low), at(r - 2 * U, low)], s: Array(5).fill(at(r - 1.5 * U, y)) };
   });
@@ -140,48 +182,57 @@ function moustache(b, spec) {
   return { ...loft(all.map((x) => x.ring)), s: [...s, s[0], s.at(-1)] };
 }
 /** A hand on the chin presses a beard in a little at most, or it would be gone. */
-const beard = (...parts) => (b) => parts.map(([make, spec], i) => { const { pts, idx, s } = make(b, spec); return { pts, idx, s: s.map((p, n) => p.map((x, q) => lerp(x, pts[n][q], 0.75))), w: headOnly(b), lump: SOFT + 10 + i, least: 0 }; });
-const TASH = [[0, -0.2, 0.3, 1.9], [2.6, 0, -0.1, 2.2], [5, -0.9, -1.4, 1.7]];
+const beard = (...parts) => (b) => parts.map(([make, spec], i) => { const { pts, idx, s } = make(b, spec); return { pts, idx, crisp: 110, s: s.map((p, n) => p.map((x, q) => lerp(x, pts[n][q], 0.75))), w: headOnly(b), lump: SOFT + 10 + i, least: 0 }; });
+const TASH = [[0, -0.2, 0.3, 1.9], [2.6, 0, -0.1, 2.2], [5, -0.9, -1.2, 1.7], [6.6, -2.4, -1.4, 0]];
 
 /** Solids for `solid` in costumes.js, next to the ones in gear.js. */
 export const STRANDS = {
   ponytail, crest,
   fullbeard: beard([whiskers, [[0, 'lip', 2.6, 6.5], [11, 'lip', 2.6, 6.2], [24, 'lip', 2.6, 5.2], [42, -5, 2.4, 3.6], [60, -3.4, 1.8, 1.6], [75, -0.8, 1.4, 0.4]]], [moustache, TASH]),
-  shortbeard: beard([whiskers, [[0, 'lip', 1.4, 1.2], [11, 'lip', 1.4, 1.2], [24, 'lip', 1.4, 1.1], [42, -6.2, 1.4, 0.9], [60, -4.4, 1.3, 0.6], [75, -0.8, 1.2, 0.2]]], [moustache, [[0, -0.2, 0.4, 1.4], [2.6, 0, 0, 1.5], [5, -0.9, -1.6, 1.3]]]),
-  moustache: beard([moustache, [[0, -0.1, 0.1, 2.2], [2.8, 0, -0.5, 2.6], [5.6, -1.2, -2, 1.9]]]),
+  shortbeard: beard([whiskers, [[0, 'lip', 1.4, 1.2], [11, 'lip', 1.4, 1.2], [24, 'lip', 1.4, 1.1], [42, -6.2, 1.4, 0.9], [60, -4.4, 1.3, 0.6], [75, -0.8, 1.2, 0.2]]], [moustache, [[0, -0.2, 0.4, 1.4], [2.6, 0, 0, 1.5], [5, -0.9, -1.4, 1.3], [6.6, -2.4, -1.6, 0]]]),
+  moustache: beard([moustache, [[0, -0.1, 0.1, 2.2], [2.8, 0, -0.5, 2.6], [5.6, -1.2, -1.7, 1.9], [7.4, -3, -2.2, 0]]]),
 };
 
+/** Where the hair begins, clear of the ears: [direction, height above the eyes]. */
+const LINE = [[0, 6.9], [24, 7.7], [42, 6.4], [58, 4.2], [74, 3], [88, 4.6], [104, 4.4], [118, 0.6], [134, -4.6], [154, -7.6], [180, -8.4]];
+const ROUND = [0, 12, 24, 36, 48, 59, 70, 81, 92, 103, 114, 125, 137, 151, 165, 180], UP = [0.05, 0.13, 0.26, 0.4, 0.55, 0.7, 0.85], TUCK = 0.07;
+/**
+ * The cap of a style that lies on the head. `thick`: [how far up from the hairline to the crown (0 to 1), its thickness at each of the directions `at`]. The scalp is cut a little above the
+ * hairline, and from there the hair first goes down inside the head and comes out through the skin at `line`: so its edge is where two smooth surfaces meet, not the jagged cut.
+ * `lip`: more rows at the edge, for hair that ends in a thick one: [how far up, share of the thickness there]. `open`: from this direction on it has no lower edge, as a curtain hangs from it: its first rows are where `hang` says for a direction, as [height, distance from the middle, direction, distance from the skin above the ear: that counts]. `under`: how far up the two rows inside the head and just out of it are.
+ */
+export function cap({ line = LINE, at, thick, other, crown, round = ROUND, ups = UP, lip = [], crisp = 110, open = 999, hang, under = [-0.022, -0.02] }) {
+  // `patches.js` measures from the cut: that is `TUCK` further up than what is seen
+  const lift = (y) => { const low = Math.atan2(y - 1, 9); return 1 + 9 * Math.tan(low + TUCK * (Math.PI / 2 - low)); }, back = (u) => (u - TUCK) / (1 - TUCK), all = [[under[0], -1.2], [under[1], 0.5], ...lip, ...ups.map((u) => [u, 1])];
+  const rows = (thick) => all.map(([u, k], r) => round.map((d) => (d >= open && hang(d)[r] ? hang(d)[r] : r < 2 && d < open ? k : curve([...thick.map(([v, ...t]) => [v, curve(t.map((x, i) => [at[i], x]), d)]), [1, crown]], Math.max(0, u)) * (d < open ? k : 1))));
+  return { patch: 'hair', least: 1.2, crown, crisp, line: round.map((d) => [d, lift(curve(line, d))]), columns: round, rise: all.map((x) => back(x[0])), rows: rows(thick), ...(other && { other: rows(other) }) };
+}
+/** The bob: grooves between its locks behind the ear, and where they lie. */
+const BOB = [0, 8, 18, 29, 40, 49, 56, 61, 66, 77, 89, 99, 105, 111, 122, 134, 140, 146, 158, 170, 180], GROOVES = [105, 140, 180], BOB_AT = [0, 8, 18, 30, 44, 56, 61, 66, 77, 95, 120, 150, 180];
+const BOB_LINE = [[0, 8.4], [16, 7.6], [32, 5], [46, 1], [55, -3], [61, -6.4], [68, -7.6], [90, -7.6], [120, -7], [150, -6.2], [180, -5.8]], BOB_THICK = [
+  [1.6, 2.8, 3.2, 3.4, 3.4, 3.4, 3.4, 3.6, 4.4, 5.4, 5.6, 5.6, 5.4], [1.4, 3, 3.6, 3.8, 3.8, 3.9, 4, 4.2, 4.4, 4.6, 4.6, 4.6, 4.4], [1.4, 3, 3.8, 4.1, 4.2, 4.2, 4.2, 4.2, 4.2, 4.2, 4.2, 4.2, 4.1], [1.8, 3, 3.6, 3.9, 4, 4, 4, 4, 4, 4, 4, 4, 3.6]];
+/** A row of the bob: how far up, how deep its grooves are, and its thickness at the directions `BOB_AT`. */
+const locks = (u, deep, t) => [u, ...BOB.map((d) => curve(BOB_AT.map((x, i) => [x, t[i]]), d) - (GROOVES.includes(d) ? deep : 0))];
+/** Where the rows of long hair are above the curtain: beside the jaw level with those of the front lock, behind above the nape (lower down they would follow the skin of the neck). */
+const HANG = [[-8.4, -2.8], [-8.1, -2], [-7.7, -1.1], [-7.1, -0.2], [-6.2, 0.7], [-4.9, 1.6], [-2.9, 2.6]];
 /** Hairstyles and beards for GARMENTS (costumes.js), `strand`: a solid that goes with the hair under a hat. */
-const COLUMNS = [0, 24, 46, 64, 75, 88, 106, 124, 152, 180];
 export const HAIR_MORE = {
+  crop: { label: 'Short crop', slot: 'hair', ...cap({ at: [0, 24, 46, 70, 92, 124, 180], crown: 4.2, thick: [[0, 1.8, 1.7, 1.5, 1.3, 1.3, 1.3, 1.3], [0.26, 5, 4, 2.8, 2, 1.7, 1.6, 1.6], [0.52, 6.4, 5.6, 4.6, 3.6, 3, 2.5, 2.3], [0.78, 5.4, 5.2, 4.9, 4.6, 4.4, 4.1, 3.8]] }) },
+  bun: { label: 'Bun', slot: 'hair', ...cap({ at: [0, 24, 46, 70, 92, 124, 180], crown: 1.7, thick: [[0, 1.3, 1.3, 1.3, 1.2, 1.2, 1.3, 1.3], [0.28, 2.2, 2.2, 1.9, 1.6, 1.5, 1.5, 1.5], [0.56, 2.2, 2.2, 2, 1.8, 1.7, 1.6, 1.6], [0.84, 1.9, 1.9, 1.9, 1.8, 1.8, 1.7, 1.7]] }),
+    bun: { row: 7, tilt: 55, off: 0, sink: 7, sides: 12, rings: [[0.8, 4.2], [2.6, 5.4], [4.9, 5.8], [7, 4.9], [8.3, 2.9]], end: 8.9 } },
   ponytail: { label: 'Ponytail', slot: 'hair', parts: {
     tail: { solid: 'ponytail', strand: true, tied: 5 },
-    cap: { patch: 'hair', least: 1.2, crown: 1.9, columns: COLUMNS, rise: [0, 0.28, 0.56, 0.84], rows: [
-      [1.3, 1.3, 1.3, 1.2, 1.1, 1.3, 1.3, 1.3, 1.3, 1.3],
-      [2.6, 2.5, 2, 1.7, 1.5, 1.5, 1.4, 1.4, 1.6, 1.7],
-      [2.8, 2.7, 2.3, 2, 1.8, 1.7, 1.7, 1.8, 2, 2.2],
-      [2.2, 2.2, 2.1, 2, 1.9, 1.9, 1.9, 1.9, 2, 2]] } } },
-  long: { label: 'Long hair', slot: 'hair', patch: 'hair', fall: curtain, least: 1.2, crown: 1.6, line: [[0, 8.6], [14, 7.8], [30, 5.6], [48, 2], [59, -3], [66, -7.6], [90, -8], [120, -7], [150, -6.4], [180, -5.4]], pins: [3, 5, 6], columns: [0, 13, 36, 54, 63, 72, 96, 120, 156, 180], rise: [0, 0.3, 0.56, 0.8], rows: [
-    [[8.7, 11.8], [8, 12.9], [4.5, 12.7], [-0.6, 11.9], [-5, 11.5, 62], [-9.8, 11, 66], [-9.8, 11.8], [-10, 12.2], [-10, 13], [-10, 12.8]],
-    [1.3, 3.2, [7.6, 12.8], [2.8, 12.7], [-1.2, 12.5], [-4, 12.2], [-3, 12.6], [-2.6, 12.4], [-2, 13.2], [-2, 12.4]],
-    [1.6, 3.8, 4.2, 4, 3.8, 3.8, 4, 3.4, 4.4, 3],
-    [2, 3.8, 4.3, 4.3, 4.2, 4.2, 4.2, 3.8, 4, 2.6]] },
-  afro: { label: 'Afro', slot: 'hair', patch: 'hair', least: 2.4, puff: 4.6, crown: 8.4, columns: COLUMNS, rise: [0, 0.2, 0.4, 0.6, 0.8], rows: [
-    [[7.8, 13], [8, 13.4], [5, 13.6], [0.4, 13.4], [-2.6, 13.2], [-4.4, 13.4], [-5, 13.2], [-6, 13.2], [-7.4, 12.6], [-8, 12.2]],
-    [[11.8, 13.45], [11, 15.05], [9, 14.85], [5.8, 16.85], [3.6, 15.85], [2.4, 17.45], [1.8, 16.05], [1, 17.65], [0.2, 16.05], [0, 17.45]],
-    [[15.6, 14.05], [15.2, 13.45], [13.8, 15.45], [12, 15.05], [10.6, 16.85], [9.8, 15.65], [9, 17.45], [8.6, 16.05], [8, 17.65], [8, 16.05]],
-    [[18.8, 10.05], [18.6, 11.65], [18, 10.45], [17, 12.45], [16.2, 11.45], [15.4, 13.25], [14.8, 12.25], [14.2, 13.85], [13.4, 12.65], [13, 14.05]],
-    [[20.8, 5.85], [20.4, 5.65], [20.4, 6.05], [19.8, 6.25], [19.6, 6.65], [19.2, 6.65], [19, 7.25], [18.6, 7.05], [18.2, 7.65], [18, 7.25]]] },
+    cap: cap({ at: [0, 24, 46, 70, 92, 124, 180], crown: 1.9, thick: [[0, 1.3, 1.3, 1.3, 1.2, 1.2, 1.3, 1.3], [0.28, 2.6, 2.5, 2.1, 1.7, 1.5, 1.5, 1.7], [0.56, 2.8, 2.7, 2.3, 1.9, 1.8, 1.8, 2.2], [0.84, 2.2, 2.2, 2.1, 2, 1.9, 1.9, 2]] }) } },
+  bob: { label: 'Bob', slot: 'hair', ...cap({ line: BOB_LINE, crown: 1.6, crisp: 70, lip: [[-0.018, 0.85], [-0.01, 0.98], [0.02, 1]],
+    round: BOB, at: BOB, thick: [locks(0, 1, BOB_THICK[0]), locks(0.24, 0.8, BOB_THICK[1]), locks(0.5, 0.4, BOB_THICK[2]), locks(0.8, 0.1, BOB_THICK[3])] }) },
+  long: { label: 'Long hair', slot: 'hair', fall: curtain, pins: [3, 6, 8, 9], ...cap({ line: BOB_LINE, crown: 1.6, crisp: 100, under: [-0.07, -0.055], lip: [[-0.035, 0.9], [-0.005, 1]], open: 67, ups: [0.05, 0.13, 0.26, 0.45, 0.6, 0.74, 0.88], hang: (d) => HANG.map(([front, behind], i) => { const out = lerp(4.2, 4.9, smooth(95, 170, d)) - 0.12 * (i / 6) ** 2 - (GROOVES.includes(d) ? 1.2 : 0); return [lerp(front, behind, smooth(72, 116, d)), 8.5 + out, d, out]; }), round: BOB, at: BOB,
+    thick: BOB_THICK.map((t, i) => locks([0, 0.24, 0.5, 0.8][i], [1.2, 1.2, 0.9, 0.3][i], t)) }) },
+  afro: { label: 'Afro', slot: 'hair', puff: 4.6, ...cap({ line: [[0, 7.2], [26, 7], [44, 4.8], [60, 0.6], [76, -3], [96, -5], [125, -6], [180, -7]], at: [0, 40, 80, 120, 180], crown: 8.4, lip: [[-0.012, 0.6]],
+    thick: [[0, 2.2, 2.8, 3.4, 3.4, 3.4], [0.08, 3.6, 5.2, 6.6, 6.4, 6.4], [0.2, 4.6, 6.8, 8.3, 8.1, 8], [0.4, 5.8, 7.8, 9, 8.8, 8.6], [0.6, 7.2, 8.4, 9, 9, 9], [0.8, 8.2, 8.6, 8.9, 8.9, 8.9]] }) },
   mohawk: { label: 'Mohawk', slot: 'hair', solid: 'crest', strand: true },
-  sweep: { label: 'Side sweep', slot: 'hair', patch: 'hair', least: 1.2, crown: 4.6, columns: COLUMNS, rise: [0, 0.26, 0.52, 0.78], rows: [
-    [3.4, 3.6, 2.6, 1.6, 1.2, 1.3, 1.3, 1.3, 1.3, 1.3],
-    [6.4, 6.6, 5.4, 3.4, 2.2, 1.8, 1.7, 1.6, 1.6, 1.6],
-    [7, 7.6, 7.2, 6, 4.8, 3.8, 3, 2.6, 2.4, 2.3],
-    [5.8, 6.4, 6.6, 6.4, 6, 5.4, 4.8, 4.4, 4, 3.8]], other: [
-    [3.4, 1.8, 1.2, 1.1, 1, 1.1, 1.2, 1.2, 1.3, 1.3],
-    [6.4, 3, 1.5, 1.2, 1.2, 1.2, 1.3, 1.4, 1.5, 1.6],
-    [7, 4.6, 2, 1.5, 1.4, 1.4, 1.5, 1.8, 2.1, 2.3],
-    [5.8, 5, 3.4, 2.4, 2.2, 2.2, 2.6, 3, 3.4, 3.8]] },
+  sweep: { label: 'Side sweep', slot: 'hair', ...cap({ at: [0, 24, 46, 70, 92, 124, 180], crown: 4.6,
+    thick: [[0, 2.2, 2.2, 1.8, 1.4, 1.3, 1.3, 1.3], [0.26, 6.4, 6.6, 5.4, 2.8, 1.9, 1.6, 1.6], [0.52, 7, 7.6, 7.2, 5.4, 3.8, 2.6, 2.3], [0.78, 5.8, 6.4, 6.6, 6.2, 5.4, 4.4, 3.8]],
+    other: [[0, 2.2, 1.6, 1.3, 1.2, 1.2, 1.3, 1.3], [0.26, 6.4, 3.2, 1.6, 1.3, 1.3, 1.4, 1.6], [0.52, 7, 4.6, 2.2, 1.5, 1.5, 1.8, 2.3], [0.78, 5.8, 5, 3.4, 2.4, 2.2, 3, 3.8]] }) },
 };
 export const BEARDS = {
   fullbeard: { label: 'Full beard', slot: 'beard', solid: 'fullbeard' },
@@ -205,7 +256,7 @@ function atRest(b, d) {
   const isHead = b.names.map((n) => n === 'head'), others = (skip) => { const T = []; for (let t = 0; t < d.idx.length; t += 3) { const v = [d.idx[t], d.idx[t + 1], d.idx[t + 2]]; if (!skip(v)) T.push(...v); } return Int32Array.from(T); }, s = { beyond: new Uint8Array(d.count) };
   if (d.falls) { s.long = d.falls.outer.flat().map((v) => P(d.pos, v)); s.body = others((v) => v.some((x) => isHead[d.main[x]] || d.free.has(x))); }
   if (d.tail) {
-    const { on, sink } = d.tail, n = 8, rest = (s.rest = on.map((v) => P(d.pos, v))), tie = (s.tie = add(rest[0], sink[0])), rings = Math.floor(on.length / n); s.balls = [];
+    const { on, sink } = d.tail, n = SIDES, rest = (s.rest = on.map((v) => P(d.pos, v))), tie = (s.tie = add(rest[0], sink[0])), rings = Math.floor(on.length / n); s.balls = [];
     for (let r = 1; r < rings; r++) { const ring = rest.slice(r * n, r * n + n), m = [0, 1, 2].map((q) => ring.reduce((s, p) => s + p[q], 0) / n); s.balls.push([add(m, tie, -1), Math.min(...ring.map((p) => len(add(p, m, -1))))]); }
     const far = s.balls.at(-1)[0], N = 160; s.t0 = unit(far); s.reach = len(far) + 6 * CM; s.rest0 = rest.map((p) => add(p, tie, -1)); s.near = others((v) => d.lump[v[0]] === TAIL);
     s.round = Array.from({ length: N }, (_, i) => { const y = 1 - (2 * i + 1) / N, r = Math.sqrt(1 - y * y), a = i * 2.399963; return unit([r * Math.cos(a), y, r * Math.sin(a)]); });      // directions all round
@@ -232,9 +283,9 @@ export function fallHair(b, d, out, under, carry) {
   if (d.falls) {
     // The curtain is laid in the frame of the chest, where the back is a surface seen from behind: every row lies lower than the one
     // before it and outside whatever is there (back, shoulders, hood, collar), so it cannot fold over. Its length stays the same.
-    const { inner, outer } = d.falls, n = (outer[0].length - 1) / 2, { k } = skull(b), U = k * CM, thick = THICK * U, deep = 1.2 * U, flat = inner.length;
+    const { inner, outer } = d.falls, { k, wide } = skull(b), U = k * CM;
     const go = (bone, p) => carry(bone, new THREE.Vector3(...p)).toArray(), frame = (bone) => { const o = go(bone, [0, 0, 0]), e = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((p) => add(go(bone, p), o, -1)); return { o, e, turn: (v) => e.map((x) => dot(v, x)), local: (p) => { const v = add(p, o, -1); return e.map((x) => dot(v, x)); }, world: (p) => e.reduce((s, x, q) => add(s, x, p[q]), o) }; };
-    const chest = frame('spine_03'), head = frame('head'), lips = outer[0].map((v) => chest.local(P(out, v)));
+    const chest = frame('spine_03'), head = frame('head'), lips = outer[0].map((v) => chest.local(go('head', P(d.pos, v))));      // (by the bone: `out` has moved some of them with the skin of the neck)
     const T = nearby(out, s.body, s.beyond, ...box([...lips, ...s.long].map(chest.world), 12 * CM), chest.o, chest.e), side = new Float64Array((T.length / 9) * 4);
     for (let t = 0, i = 0; t < T.length; t += 9, i += 4) { side[i] = Math.min(T[t], T[t + 3], T[t + 6]) - 0.01; side[i + 1] = Math.max(T[t], T[t + 3], T[t + 6]) + 0.01; side[i + 2] = Math.min(T[t + 1], T[t + 4], T[t + 7]) - 0.01; side[i + 3] = Math.max(T[t + 1], T[t + 4], T[t + 7]) + 0.01; }
     /** How far back the figure reaches at (x, y). */
@@ -249,26 +300,9 @@ export function fallHair(b, d, out, under, carry) {
     };
     // the cap's edge itself goes out over a hood or collar, if that is not far
     for (const p of lips) { const out = p[2] - Math.min(p[2], back(p[0], p[1]) - 1.5 * U, back(p[0], p[1] - 2 * U) - 1.5 * U); p[2] -= out * (1 - smooth(8 * U, 12 * U, out)); }
-    const aside = lips.reduce((t, p) => t + p[0], 0) / lips.length / 2, rest = (r, j) => P(d.pos, outer[r][j]), rows = [lips];
-    for (let r = 1; r < flat; r++) rows.push(lips.map((L, j) => {
-      const A = rows[r - 1][j], q = rest(r, j), l = len(add(q, rest(r - 1, j), -1)), t = [0, 0.45, 0.75, 0.95, 1][r], x = lerp(L[0], q[0] + aside, t), fold = FOLDS[Math.round(((n - Math.abs(j - n)) / n) * 4)] * U; let y = A[1] - l, z = 0;
-      for (let i = 0; i < 3; i++) { z = Math.min(lerp(L[2], q[2], t), Math.min(back(x, y), back(x, (y + A[1]) / 2)) + deep - thick - fold); y = A[1] - Math.sqrt(Math.max(l * l - (z - A[2]) ** 2, (0.45 * l) ** 2)); }
-      return [x, y, z];
-    }));
-    // no place lies much deeper than the ones beside and below it
-    for (let i = 0, go = true; go && i < flat + 2 * n; i++) {
-      go = false;
-      for (let r = 1; r < flat; r++) for (let j = 0; j <= 2 * n; j++) {
-        const p = rows[r][j]; let z = p[2]; if (j > 0) z = Math.min(z, rows[r][j - 1][2] + 2.5 * U); if (j < 2 * n) z = Math.min(z, rows[r][j + 1][2] + 2.5 * U); if (r + 1 < flat) z = Math.min(z, rows[r + 1][j][2] + 4 * U); if (r > 1) z = Math.min(z, rows[r - 1][j][2] + 9 * U);
-        if (z !== p[2]) { p[2] = z; go = true; }
-      }
-    }
-    const mid = b.head.neck_01.z + 3 * U, put = (v, to, F) => d.sink.set(F.turn(add(chest.world(to), P(out, v), -1)), v * 3);
-    lips.forEach((p, j) => put(outer[0][j], p, head));
-    for (let r = 1; r < flat; r++) rows[r].forEach((p, j) => {
-      const run = unit(add(rows[Math.min(r + 1, flat - 1)][j], rows[r - 1][j], -1).map((x, q) => (q ? x : 0))), s = unit([-(p[0] - aside) * 0.6, 0, Math.max(3 * U, mid - p[2])]);
-      put(outer[r][j], p, chest); put(inner[r][j], add(p, unit([s[0], s[2] * Math.min(0, run[2]), s[2] * Math.max(0.3, -run[1])]), thick), chest);
-    });
+    const aside = lips.reduce((t, p) => t + p[0], 0) / lips.length / 2, laid = lay(lips, back, U, wide * CM, b.head.neck_01.z + 3 * U, aside, [0, 2].map((q) => clamp(-dot(head.e[1], chest.e[q]) / Math.max(0.3, dot(head.e[1], chest.e[1])), -1, 1))), put = (v, to) => d.sink.set(head.turn(add(chest.world(to), P(out, v), -1)), v * 3);
+    lips.forEach((p, j) => put(outer[0][j], p));
+    for (const [ids, rows] of [[inner, laid.inner], [outer, laid.outer]]) rows.forEach((row, r) => row.forEach((p, j) => put(ids[r + 1][j], p)));
     sets.push(() => { for (const rows of [inner, outer]) for (const row of rows) for (const v of row) d.press[v] = 1; });
   }
   if (d.tail) {

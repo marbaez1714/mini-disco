@@ -136,6 +136,8 @@ export const GARMENTS = {
 };
 /** What is worn where, in the order the app shows it. */
 export const SLOTS = { mode: 'Mode', outfit: 'Outfit', head: 'Headwear', eyes: 'Eyewear', back: 'Back', over: 'Jacket', top: 'Top', bottom: 'Bottom', feet: 'Feet', hair: 'Hair', beard: 'Beard' };
+const HEM = 40;                            // degrees: the edge of a hem stays sharp from this fold on, all along it (`crisp`, see smooth.js). The cloth between the hems has no sharp edges at all
+const SOLE = 52;                           // the same for the sole of a shoe, which runs round a narrow heel
 const STOUT = 16.3;                        // half the width of the man's trunk 25 cm above the hips
 const STEP = 1.1 * CM;                     // how far an outer garment stands off the one under it, at least
 const SNAP = 0.16;                         // a hem this close to a corner of the body uses the corner instead of cutting a sliver
@@ -280,9 +282,17 @@ function measure(b) {
   const middle = (list, at) => { for (const s of list) [s.x, s.z] = at(s.y); return list; };
   /** The middle of a leg at height y. */
   const legAt = (s) => (y) => { const low = y < head['calf_' + s].y, a = head[(low ? 'calf_' : 'thigh_') + s], c = head[(low ? 'foot_' : 'calf_') + s], t = (y - a.y) / (c.y - a.y); return [lerp(a.x, c.x, t), lerp(a.z, c.z, t)]; };
+  // the neckline: where the skin begins to follow the neck, evened out to one smooth line round it. Its height by direction, as a + b cos + c cos2
+  const nz = head.neck_01.z, edges = [0, 0, 0].map(() => [0, 0, 0, 0]), way = (p) => { const x = p[0], z = p[2] - nz, c = z / (flat(x, z) || 1); return [1, c, 2 * c * c - 1]; };
+  for (let t = 0; t < idx.length; t += 3) for (let k = 0; k < 3; k++) {
+    const a = points[idx[t + k]], c = points[idx[t + (k + 1) % 3]], u = neck(a.w) - 0.349, v = neck(c.w) - 0.349; if (u * v >= 0) continue;
+    const p = a.p.map((x, i) => lerp(x, c.p[i], u / (u - v))), d = way(p); for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) edges[i][j] += d[i] * d[j]; edges[i][3] += d[i] * p[1]; }
+  }
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (j !== i) { const f = edges[j][i] / edges[i][i]; for (let k = i; k < 4; k++) edges[j][k] -= f * edges[i][k]; }
+  const high = edges.map((e, i) => e[3] / e[i]), throat = (p) => { const d = way(p); return high[0] + high[1] * d[1] + high[2] * d[2] - p[1]; };
   const cuts = new Map();
   const m = {
-    nB, points, arms, arm, neck, crotch, chest, z0, hips: head.pelvis.y, legAt: { l: legAt('l'), r: legAt('r') }, straight: new Map(), kept: new Map(),
+    nB, points, arms, arm, /** How far below the neckline a point lies. */ throat, crotch, chest, z0, hips: head.pelvis.y, legAt: { l: legAt('l'), r: legAt('r') }, straight: new Map(), kept: new Map(),
     trunk: middle(outlines(pos, trunk, crotch, chest, 1), () => [0, z0]), legs: Object.fromEntries(['l', 'r'].map((s) => [s, middle(outlines(pos, legs[s], shin(s), crotch, 1), legAt(s))])),
     /** The outline of all but the arms at height y, seen from the middle. */
     outline: (y) => { if (!cuts.has(y)) cuts.set(y, outlines(pos, trunk, y, y)[0].hull); const hull = cuts.get(y); return (dx, dz) => reach(hull, 0, z0, dx, dz); },
@@ -316,7 +326,7 @@ function tailor(b, g) {
   }));
   const fill = g.sleeve > 1 ? Object.fromEntries(['l', 'r'].map((s) => { const key = s + g.sleeve; if (!m.straight.has(key)) m.straight.set(key, straight(armOf[s], m.arms[s])); return [s, m.straight.get(key)]; })) : null;
   const legEnd = Object.fromEntries(['l', 'r'].map((s) => [s, g.leg > 1 ? lerp(H['calf_' + s].y, H['foot_' + s].y, g.leg - 1) : lerp(H['thigh_' + s].y, H['calf_' + s].y, g.leg)])), top = m.hips + (g.top ?? 0) * CM, bottom = m.hips + (g.bottom ?? 0) * CM;
-  const cut = g.vest || g.bib || g.strap ? shaped(b, g, { hips: m.hips, z0: m.z0, arm: m.arm, neck: m.neck, bottom }) : null;
+  const cut = g.vest || g.bib || g.strap ? shaped(b, g, { hips: m.hips, z0: m.z0, arm: m.arm, throat: m.throat, bottom }) : null;
   /** A torn hem (`ragged`) runs up and down. */
   const jag = g.ragged ? (p) => g.ragged * CM * Math.sin(p[0] * 1.2 + p[2] * 0.9) : () => 0;
   /** Half the width of the front opening, or of a panel, at height y. Without sleeves to hold it the opening stays in front of a narrow waist. */
@@ -340,7 +350,7 @@ function tailor(b, g) {
     }
     if (g.from) return [-9, 'none'];
     if (only === 3) return front(p);
-    const up = g.neck ? [(0.349 - m.neck(w)) * 20, 'neck'] : [top - p[1], 'top'];
+    const up = g.neck ? [m.throat(p), 'neck'] : [top - p[1], 'top'];
     const down = g.leg ? [p[1] - legEnd[s] + jag(p), 'leg'] : [p[1] - bottom, 'bottom'];
     const [a, z] = [(only ? only === 1 : up[0] < down[0]) ? up : down, !only && (g.open || g.panel) && edge(p, w, 3)];
     return z && z[0] < a[0] ? z : a;
@@ -371,7 +381,7 @@ function tailor(b, g) {
       if (hem === 'bottom') { const dx = p[0], dz = p[2] - m.z0, r = flat(dx, dz) || 1, by = ((q[0] * dz - (q[2] - m.z0) * dx) / r) * off; q[0] -= (dz / r) * by; q[2] += (dx / r) * by; }      // straight out: in the fold between the legs the skin faces sideways, and the hem would double back
       q[1] -= (g.drop ?? 0) * CM * under;
     }
-    if (hem === 'neck') { const x = p[0], z = p[2] - H.neck_01.z, l = flat(x, z) || 1; q[0] += (x / l) * CM; q[2] += (z / l) * CM; }      // the collar stands off the neck
+    if (hem === 'neck') { const x = p[0], z = p[2] - H.neck_01.z, l = flat(x, z) || 1; q[0] += (x / l) * CM; q[1] += m.throat(p); q[2] += (z / l) * CM; }      // the collar stands off the neck
     if (hem === 'open') { q[0] = Math.sign(p[0]) * half(p[1]); if (Math.abs(p[1] - bottom) < 0.01) q[1] = bottom; if (!g.neck && Math.abs(p[1] - top) < 0.01) q[1] = top; }
     // hems are cut straight: slide the edge onto its plane
     if (hem === 'top') q[1] = top; else if (hem === 'bottom') q[1] = bottom; else if (hem === 'leg') { if (!g.ragged) q[1] = legEnd[s]; }
@@ -388,12 +398,12 @@ function tailor(b, g) {
 }
 
 // --- smoothing ------------------------------------------------------------------------------------------------------------
-// Cloth keeps facets as big as the body's, but calm ones, without the small creases left by the muscles under it. First the
+// Cloth keeps as many facets as the body under it, but without the small creases left by the muscles. First the
 // shape: on a finely split copy the creases are eased out, hems along their own line only, so they stay straight and crisp.
 // Then the facets: the unsplit triangles are laid on that shape and tidied (see planes). Bare skin is not touched.
 const PASSES = 60, BLEND = 8;                // rounds of easing for the shape and for the skin weights
-const FACET = 1.8 * CM;                        // cloth points closer than this are merged where the cloth is nearly flat; bigger = fewer facets
-const LEVEL = 10, ALIKE = 0.15, SHIFT = 0.45 * CM, FOLDED = 0.5;      // rounds of making planes of the facets, which count as alike (radians), how far a point may move for it, and when one by a hem counts as folded over (cosine)
+const FACET = 0.8 * CM;                        // cloth points closer than this are merged where the cloth is nearly flat. Not bigger: points left with many facets show as stars
+const CALM = 24, SHIFT = 1.2 * CM, FOLDED = 0.5;      // rounds of easing the facets, how far a point may move for it, and when one by a hem counts as folded over (cosine)
 const PULL = 0.2;                            // sleeve points whose bone weights differ more than this are never merged: they part when the arm moves
 const THIN = 0.8 * CM;                       // easing never brings the cloth nearer to the skin than this
 const KEEP = 3, GIVEN = 12;                  // how many shapes of each garment are remembered; numbers per point before its weights: place, skin under it, corrective, mix, in an arm?, held?
@@ -481,8 +491,8 @@ function ease(V, X, step, T) {
   }
   return Y;
 }
-/** Lays big calm facets on the eased shape: points closer than FACET are merged, the same on the left and the right, then
- *  each pair of facets is split along whichever diagonal bends the cloth least. Every point left lies on the eased shape; hems and ledges keep all of theirs.
+/** Tidies the facets on the eased shape, for the surface that is drawn through them (smooth.js): points closer than FACET are merged, the same on the left and the right,
+ *  then points where many facets meet hand some over to their neighbours, and `level` takes out what ripples are left. Hems and ledges keep all of their points.
  *  `Y`: its points; `V`: its `T` triangles, then those next to it (-1: a point that is not its own). Returns the new triangles `F`, and which are `at` each point. */
 function planes(Y, V, step, T) {
   const N = Y.length / step, M = V.length / 3, P = new Float64Array(N * 3), F = V.slice(), at = Array.from({ length: N }, () => []), hem = new Uint8Array(N), hold = new Uint8Array(N);
@@ -538,56 +548,38 @@ function planes(Y, V, step, T) {
     for (const n of L.map((_, i) => i).sort((x, y) => L[x] - L[y] || x - y)) { const a = from[n], c = to[n]; if ((last[a] > before || last[c] > before) && merge(a, c)) { go = true; merge(twin(a), twin(c)); } }
     before = start;
   }
-  const ends = new Int32Array(N + 1); at.forEach((l, i) => { ends[i + 1] = ends[i] + l.length; }); const out = Int32Array.from(at.flat());
-  // the diagonals: a pair is looked at again only when something round it has changed
-  const done = new Uint8Array(M), order = []; for (const t of out) if (t < T && !done[t]) { done[t] = 1; order.push(t); } done.fill(0);
-  const bent = (t, u, l) => (u < 0 ? 0 : angle(t, u) * l), like = (t, a, c) => { const u = across(t, a, c); return u < T ? u : -1; };
-  /** What was found for the facets on side (a, c), and for those next to them, may no longer hold. */
-  const redo = (a, c) => { for (const t of at[a]) if (t < T && holds(t, c)) { done[t] = 0; for (let k = 0; k < 3; k++) { const x = F[t * 3 + k], y = F[t * 3 + (k + 1) % 3]; for (const u of at[x]) if (holds(u, y)) done[u] = 0; } } };
-  /** Nor for a pair with a and c as its far corners, now that those two are not joined. */
-  const far = (a, c) => { for (const t of at[a]) if (t < T) { const k = F[t * 3] === a ? 0 : F[t * 3 + 1] === a ? 1 : 2, x = F[t * 3 + (k + 1) % 3], y = F[t * 3 + (k + 2) % 3]; for (const u of at[x]) if (holds(u, y) && holds(u, c)) done[t] = done[u] = 0; } };
-  for (let n = 0, go = true; go && n < 10; n++) {
+  // a point where many facets meet shows as a star in the smooth surface: sides go over to the other diagonal where that leaves every point with nearer to six of them
+  const live = new Uint8Array(T), like = (t, a, c) => { const u = across(t, a, c); return u < T ? u : -1; }; for (const l of at) for (const t of l) if (t < T) live[t] = 1;
+  for (let n = 0, go = true; go && n < 6; n++) {
     go = false;
-    for (const t of order) if (!done[t]) {
-      done[t] = 1;
-      for (let k = 0; k < 3; k++) {
-        const a = F[t * 3 + k], c = F[t * 3 + (k + 1) % 3], p = F[t * 3 + (k + 2) % 3], u = like(t, a, c); if (u < 0 || (hold[a] && hold[c])) continue;
-        let q = F[u * 3]; if (q === a || q === c) { q = F[u * 3 + 1]; if (q === a || q === c) q = F[u * 3 + 2]; } if (across(-1, p, q) >= 0) continue;
-        const cp = like(t, c, p), pa = like(t, p, a), aq = like(u, a, q), qc = like(u, q, c), lac = len(a, c), lcp = len(c, p), lpa = len(p, a), laq = len(a, q), lqc = len(q, c);
-        const was = angle(t, u) * lac + (bent(t, cp, lcp) + bent(t, pa, lpa) + bent(u, aq, laq) + bent(u, qc, lqc)) - 0.05; if (!(was > 0)) continue;
-        const A = T, B = T + 1, lpq = len(p, q), hA = face(A, a, q, p) / Math.max(laq, lpq, lpa), hB = face(B, q, c, p) / Math.max(lqc, lcp, lpq), now = angle(A, B) * lpq; if (!(now < was) || angle(A, t) > 1.2 || angle(B, u) > 1.2) continue;
-        if (Math.min(hA, hB) < Math.min(0.4 * FACET, Q[t * 4 + 3] / Math.max(lac, lcp, lpa), Q[u * 4 + 3] / Math.max(lac, laq, lqc))) continue;
-        if (now + (bent(B, cp, lcp) + bent(A, pa, lpa) + bent(A, aq, laq) + bent(B, qc, lqc)) < was) {
-          F.set([a, q, p], t * 3); F.set([q, c, p], u * 3); face(t, a, q, p); face(u, q, c, p); drop(at[c], t); at[q].push(t); drop(at[a], u); at[p].push(u); go = true;
-          redo(a, q); redo(q, p); redo(p, a); redo(q, c); redo(c, p); far(a, c); far(c, a); break;
-        }
-      }
+    for (let t = 0; t < T; t++) if (live[t]) for (let k = 0; k < 3; k++) {
+      const a = F[t * 3 + k], c = F[t * 3 + (k + 1) % 3], p = F[t * 3 + (k + 2) % 3], u = like(t, a, c); if (u < 0 || (hold[a] && hold[c])) continue;
+      let q = F[u * 3]; if (q === a || q === c) { q = F[u * 3 + 1]; if (q === a || q === c) q = F[u * 3 + 2]; }
+      const A = at[a].length - 6, C = at[c].length - 6, B = at[p].length - 6, D = at[q].length - 6; if (A + C - B - D <= 2 || across(-1, p, q) >= 0) continue;      // the squares of these add up to less afterwards
+      const e = T, f = T + 1, big = longest(a, q, p), wide = longest(q, c, p), high = Math.min(face(e, a, q, p) / big, face(f, q, c, p) / wide); if (angle(t, u) > 0.6 || angle(e, t) > 0.6 || angle(f, u) > 0.6 || angle(e, f) > 0.6 || high < 0.25 * Math.max(big, wide)) continue;
+      F.set([a, q, p], t * 3); F.set([q, c, p], u * 3); face(t, a, q, p); face(u, q, c, p); drop(at[c], t); at[q].push(t); drop(at[a], u); at[p].push(u); go = true; break;
     }
   }
+  const ends = new Int32Array(N + 1); at.forEach((l, i) => { ends[i + 1] = ends[i] + l.length; }); const out = Int32Array.from(at.flat());
   level(Y, F, step, T, hem, hold, ends, out, P);
   return { Y, F, at: out, ends };
 }
-/** Makes planes of what is nearly one: facets that lie within a few degrees of each other turn the same way, so the light only breaks where the cloth
- *  really bends. First which way each facet should face (like those next to it, the more so the closer they are already), then the points move to suit. */
+/** Takes the last ripples out of the cloth between the hems, straightens the hems, and unfolds what is folded over next to them. */
 function level(Y, F, step, T, hem, hold, ends, at, P) {
-  const G = new Float64Array(T * 3), H = new Float64Array(T * 3), A = new Float64Array(T), live = [], beside = new Int32Array(T * 3).fill(-1), N = hem.length;
+  const G = new Float64Array(T * 3), A = new Float64Array(T), live = [], beside = new Int32Array(T * 3).fill(-1), N = hem.length;
   const facing = () => { for (const t of live) { const i = F[t * 3] * 3, j = F[t * 3 + 1] * 3, k = F[t * 3 + 2] * 3, ux = P[j] - P[i], uy = P[j + 1] - P[i + 1], uz = P[j + 2] - P[i + 2], wx = P[k] - P[i], wy = P[k + 1] - P[i + 1], wz = P[k + 2] - P[i + 2], x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx, l = size(x, y, z) || 1e-9; A[t] = l; G[t * 3] = x / l; G[t * 3 + 1] = y / l; G[t * 3 + 2] = z / l; } };
   const seen = new Uint8Array(T); for (const t of at) if (t < T && !seen[t]) { seen[t] = 1; live.push(t); }
   for (const t of live) for (let k = 0; k < 3; k++) { const a = F[t * 3 + k], c = F[t * 3 + (k + 1) % 3]; for (let e = ends[a]; e < ends[a + 1]; e++) { const u = at[e]; if (u !== t && u < T && (F[u * 3] === c || F[u * 3 + 1] === c || F[u * 3 + 2] === c)) beside[t * 3 + k] = u; } }
-  facing();
-  for (let n = 0; n < LEVEL; n++) {
-    for (const t of live) {
-      const o = t * 3; let x = G[o] * A[t], y = G[o + 1] * A[t], z = G[o + 2] * A[t];
-      for (let k = 0; k < 3; k++) { const u = beside[o + k]; if (u < 0) continue; const q = u * 3, off = 2 - 2 * (G[o] * G[q] + G[o + 1] * G[q + 1] + G[o + 2] * G[q + 2]), by = A[u] * Math.exp(-off / (ALIKE * ALIKE)); x += G[q] * by; y += G[q + 1] * by; z += G[q + 2] * by; }
-      const l = size(x, y, z) || 1; H[o] = x / l; H[o + 1] = y / l; H[o + 2] = z / l;
+  // the ripples left by long facets and by the rings of the body: in towards the points around, then back out so that the cloth stays as wide. No point goes far, nor nearer to the skin than THIN
+  const near = Array.from({ length: N }, () => []), B = new Float64Array(P); for (const t of live) for (let k = 0; k < 3; k++) { const a = F[t * 3 + k], c = F[t * 3 + (k + 1) % 3]; if (!near[a].includes(c)) near[a].push(c); if (!near[c].includes(a)) near[c].push(a); }
+  for (let n = 0; n < 2 * CALM; n++) {
+    for (let v = 0; v < N; v++) {
+      const l = near[v]; if (hem[v] || !l.length) continue; const o = v * 3, f = n % 2 ? -0.52 : 0.5; let x = 0, y = 0, z = 0; for (const c of l) { x += P[c * 3]; y += P[c * 3 + 1]; z += P[c * 3 + 2]; }
+      x = P[o] + (x / l.length - P[o]) * f - Y[v * step]; y = P[o + 1] + (y / l.length - P[o + 1]) * f - Y[v * step + 1]; z = P[o + 2] + (z / l.length - P[o + 2]) * f - Y[v * step + 2]; const far = size(x, y, z), by = far > SHIFT ? SHIFT / far : 1; x *= by; y *= by; z *= by;
+      const i = v * step, dx = Y[i] - Y[i + 3], dy = Y[i + 1] - Y[i + 4], dz = Y[i + 2] - Y[i + 5], l0 = size(dx, dy, dz) || 1, up = Math.max(0, Math.min(THIN, l0) - l0 - (x * dx + y * dy + z * dz) / l0) / l0;
+      B[o] = Y[i] + x + dx * up; B[o + 1] = Y[i + 1] + y + dy * up; B[o + 2] = Y[i + 2] + z + dz * up;
     }
-    for (const t of live) { G[t * 3] = H[t * 3]; G[t * 3 + 1] = H[t * 3 + 1]; G[t * 3 + 2] = H[t * 3 + 2]; }
-  }
-  for (let n = 0; n < 3 * LEVEL; n++) for (let v = 0; v < N; v++) {
-    if (hem[v]) continue; let x = 0, y = 0, z = 0, m = 0; const o = v * 3;
-    for (let e = ends[v]; e < ends[v + 1]; e++) { const t = at[e]; if (t >= T) continue; const i = F[t * 3] * 3, j = F[t * 3 + 1] * 3, k = F[t * 3 + 2] * 3, q = t * 3, d = G[q] * ((P[i] + P[j] + P[k]) / 3 - P[o]) + G[q + 1] * ((P[i + 1] + P[j + 1] + P[k + 1]) / 3 - P[o + 1]) + G[q + 2] * ((P[i + 2] + P[j + 2] + P[k + 2]) / 3 - P[o + 2]); x += G[q] * d; y += G[q + 1] * d; z += G[q + 2] * d; m++; }
-    if (!m) continue; x = P[o] + x / m - Y[v * step]; y = P[o + 1] + y / m - Y[v * step + 1]; z = P[o + 2] + z / m - Y[v * step + 2]; const l = size(x, y, z), by = l > SHIFT ? SHIFT / l : 1;
-    P[o] = Y[v * step] + x * by; P[o + 1] = Y[v * step + 1] + y * by; P[o + 2] = Y[v * step + 2] + z * by;
+    P.set(B);
   }
   // hems lose their wobble: in along the hem, then back out so that it stays as wide. Only those that run all the way round: a pocket or an open jacket has corners
   const along = new Int32Array(N * 2).fill(-1), many = new Uint8Array(N), join = (a, c) => { if (many[a] < 2) along[a * 2 + many[a]] = c; many[a]++; };
@@ -633,6 +625,12 @@ export function dress(b, ids) {
   return d;
 }
 
+/** The cloth above a skirt was eased up to the edge the skirt is sewn to, and the skirt hangs from there: that edge may not show as a fold. So it settles between the two, and the rings of cloth above it a little less each. */
+function seam({ nodes, near, from }, rim) {
+  const now = new Map(from.map((old, i) => [old, i])), by = new Map(rim.map((v) => [now.get(v), 1])); let ring = [...by.keys()];
+  for (const k of [0.8, 0.55, 0.3]) { const next = []; for (const v of ring) for (const w of near[v]) if (nodes[w].on && !nodes[w].patch && !by.has(w)) { by.set(w, k); next.push(w); } ring = next; }
+  for (let n = 0; n < 12; n++) for (const [v, p] of [...by].map(([v, k]) => { const l = near[v], { p } = nodes[v], to = (q) => p[q] + (l.reduce((t, w) => t + nodes[w].p[q], 0) / l.length - p[q]) * 0.5 * k; return [v, [to(0), p[1], to(2)]]; })) nodes[v].p = p;
+}
 /** For what goes under a long trouser leg: the height of its hem on either side. */
 const fitHem = (b, g) => (g.leg > 1 && !g.ragged ? (s) => lerp(b.head['calf_' + s].y, b.head['foot_' + s].y, g.leg - 1) : null);
 
@@ -663,7 +661,7 @@ function make(b, worn) {
   const L = layers(b, worn), all = Object.keys(L), ids = all.filter((id) => !L[id].solid), rank = new Map(ids.map((id, i) => [id, i]));
   const m = measure(b), nB = m.nB, V = m.points.map(({ p, c, n, w, mix }) => ({ p: [...p], c, n, w, mix })), hems = Object.fromEntries(ids.map((id) => [id, new Map()]));      // hems: which of a garment's hems a point lies on
   let tris = []; for (let t = 0; t < b.idx.length; t += 3) tris.push({ v: [b.idx[t], b.idx[t + 1], b.idx[t + 2]], on: null, in: null });
-  const fit = Object.fromEntries(ids.map((id) => [id, L[id].patch ? PATCHES[L[id].patch](b, L[id], { hem: ids.map((o) => fitHem(b, L[o])).find(Boolean), neck: m.neck, arm: m.arm, hips: m.hips, z0: m.z0, outline: m.outline }) : tailor(b, L[id])]));
+  const fit = Object.fromEntries(ids.map((id) => [id, L[id].patch ? PATCHES[L[id].patch](b, L[id], { hem: ids.map((o) => fitHem(b, L[o])).find(Boolean), throat: m.throat, arm: m.arm, hips: m.hips, z0: m.z0, outline: m.outline }) : tailor(b, L[id])]));
   const mid3 = (A, B, t) => [lerp(A[0], B[0], t), lerp(A[1], B[1], t), lerp(A[2], B[2], t)], between = (A, B, t) => ({ p: mid3(A.p, B.p, t), c: mid3(A.c, B.c, t), n: unit(mid3(A.n, B.n, t)), w: A.w.map((x, i) => lerp(x, B.w[i], t)), mix: lerp(A.mix, B.mix, t) });
   const far = ({ p }, { p: q }) => size(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 
@@ -725,7 +723,7 @@ function make(b, worn) {
     for (const { v, on } of tris) if (on === id) for (let k = 0; k < 3; k++) { const a = v[k], c = v[(k + 1) % 3], o = side(c, a)?.on; if (o !== id) { next.set(a, c); other.set(a, o); } }
     const tools = {
       tag: (x) => { hung = x; }, falls: (x) => { falls = x; },
-      at: (i) => nodes[i].p, face: (...v) => left.push({ v, on: null, patch: id }), sole: (...v) => left.push({ v, on: null, patch: id, tint: id + '.sole' }),
+      at: (i) => nodes[i].p, /** The points of all clothes on the trunk. */ trunk: () => nodes.filter((n) => n.on && !n.patch && n.arm < 0.5).map((n) => n.p), face: (...v) => left.push({ v, on: null, patch: id, crisp: fit[id].crisp }), rim: (...v) => left.push({ v, on: null, patch: id, crisp: HEM }), sole: (...v) => left.push({ v, on: null, patch: id, tint: id + '.sole', crisp: SOLE }),
       add: (p, { w, c, mix, s, least = Infinity, lump = 0 }) => nodes.push({ p, s, c, w, hold: false, arm: 0, mix, on: null, patch: id, least, lump }) - 1,
       skinAt: ([x, y, z]) => {
         if (!skin) { skin = new Float64Array(V.length * 3); V.forEach(({ p }, i) => { skin[i * 3] = p[0]; skin[i * 3 + 1] = p[1]; skin[i * 3 + 2] = p[2]; }); }
@@ -757,7 +755,7 @@ function make(b, worn) {
   for (const t of tris) if (t.on) for (let k = 0; k < 3; k++) {
     const { v, on } = t, a = v[k], c = v[(k + 1) % 3], other = side(c, a)?.on;
     if (other === on || (L[on].patch && (!other || L[on].joins === other)) || L[other]?.joins === on || (other && rank.get(other) < rank.get(on))) continue;       // once per edge, from the outer side
-    const A = use(a, on, t), C = use(c, on, t), D = use(a, other), E = use(c, other); faces.push({ v: [C, A, D], on: null, part: on }, { v: [C, D, E], on: null, part: on });
+    const A = use(a, on, t), C = use(c, on, t), D = use(a, other), E = use(c, other); faces.push({ v: [C, A, D], on: null, part: on, crisp: HEM }, { v: [C, D, E], on: null, part: on, crisp: HEM });
   }
   // Where three layers meet at one point (a jacket's edge crossing the hem of a T-shirt) the ledges leave a small gap: close it.
   const fans = new Map(), two = new Array(V.length); for (const { v, on } of tris) for (const i of v) { const x = (two[i] ??= [on]); if (x.length < 3 && !x.includes(on)) x.push(on); }
@@ -766,7 +764,7 @@ function make(b, worn) {
     if ([...fan.values()].some((x) => L[x.on]?.patch)) continue;
     const round = [], first = fan.keys().next().value; let i = first; do { const x = fan.get(i); round.push(x.on); i = x.to; } while (i !== first);
     for (let go = true; go && round.length > 1;) { go = false; for (let n = 0; n < round.length; n++) if (round[n] === round[(n + 1) % round.length]) { round.splice(n, 1); go = true; break; } else if (round.length > 2 && round[n] === round[(n + 2) % round.length]) { const m = (n + 1) % round.length; round.splice(m, 1); go = true; break; } }
-    for (let n = 1; n + 1 < round.length; n++) faces.push({ v: [use(v, round[0]), use(v, round[n]), use(v, round[n + 1])], on: null, part: round[0] });
+    for (let n = 1; n + 1 < round.length; n++) faces.push({ v: [use(v, round[0]), use(v, round[n]), use(v, round[n + 1])], on: null, part: round[0], crisp: HEM });
   }
   for (const id of ids) if (L[id].patch) faces = sew(id);
   // hard pieces: closed solids of their own, every point of one carried alike (lump: which one it is, from 2 up; 1 is a bun)
@@ -792,11 +790,12 @@ function make(b, worn) {
     return far < Infinity ? o.map((x, i) => x + d[i] * far) : null;
   };
   const solidsOf = (g) => { const made = (GEAR[g.solid] ?? PACKS[g.solid] ?? STRANDS[g.solid] ?? MODE_SOLIDS[g.solid])(b, g, { ahead, cast }); return g.giant ? blowUp(b, made, g.giant.size ?? 1, g.giant.up) : made; };
-  for (const id of all) if (L[id].solid) for (const { pts, idx, w, s, lump = piece, least = Infinity, free = false } of solidsOf(L[id])) {
+  for (const id of all) if (L[id].solid) for (const { pts, idx, w, s, lump = piece, least = Infinity, free = false, crisp = L[id].crisp } of solidsOf(L[id])) {
     const o = nodes.length; pts.forEach((p, i) => nodes.push({ p, s: s[0].length ? s[i] : s, c: [0, 0, 0], w: w[0].length ? w[i] : w, hold: false, arm: 0, mix: 1, on: null, patch: id, least, lump, free }));
-    for (let i = 0; i < idx.length; i += 3) faces.push({ v: [idx[i] + o, idx[i + 1] + o, idx[i + 2] + o], on: null, patch: id }); piece++;
+    for (let i = 0; i < idx.length; i += 3) faces.push({ v: [idx[i] + o, idx[i + 1] + o, idx[i + 2] + o], on: null, patch: id, crisp }); piece++;
   }
-  const soft = soften(nodes, faces, m.kept), count = soft.nodes.length, list = (n = 1) => new Float32Array(count * n);
+  const soft = soften(nodes, faces, m.kept); if (hung) seam(soft, hung.rim);
+  const count = soft.nodes.length, list = (n = 1) => new Float32Array(count * n);
   const pos = list(3), corr = list(3), si = new Uint16Array(count * 4), sw = list(4), mix = list(), cloth = list(), sink = list(3), least = list(), lump = new Uint8Array(count), main = new Uint8Array(count), boned = new Uint8Array(count), top = [0, 0, 0, 0];
   soft.nodes.forEach((n, v) => {
     // the four bones that carry it most, the most first
@@ -811,7 +810,7 @@ function make(b, worn) {
   const now = (hung || falls) && new Map(soft.from.map((old, i) => [old, i])), drapes = hung && { ...hung, ...Object.fromEntries(['grid', 'inner'].map((k) => [k, hung[k].map((row) => row.map((v) => now.get(v)))])), low: now.get(hung.low), rim: hung.rim.map((v) => now.get(v)), under: ids.filter((id) => L[id].leg && !L[id].patch) };
   if (falls) falls = Object.fromEntries(Object.entries(falls).map(([k, rows]) => [k, rows.map((row) => row.map((v) => now.get(v)))]));
   const idx = new Uint32Array(soft.faces.length * 3); soft.faces.forEach(({ v }, t) => { idx[t * 3] = v[0]; idx[t * 3 + 1] = v[1]; idx[t * 3 + 2] = v[2]; });
-  const d = { ...b, count, parts: soft.faces.map((t) => t.tint ?? t.on ?? t.patch ?? t.part ?? ''), idx, pos, corr, si, sw, mix, cloth, sink, least, lump, boned, press: list(), near: soft.near, drape: drapes, falls, main };
+  const d = { ...b, count, parts: soft.faces.map((t) => t.tint ?? t.on ?? t.patch ?? t.part ?? ''), crisp: soft.faces.map((t) => t.crisp ?? L[t.on ?? t.patch ?? t.part]?.crisp ?? (t.on ? 180 : undefined)), idx, pos, corr, si, sw, mix, cloth, sink, least, lump, boned, press: list(), near: soft.near, drape: drapes, falls, main };
   return b.lost ? sever(d, b.lost) : d;
 }
 

@@ -896,7 +896,7 @@ const loadMaker = () => (maker ??= (async () => {
 /** The posed body as one clean solid: CPU-skinned, then rebuilt where it folds or touches itself. */
 function bodySolids(h = 0.2) {
   body.set(pose);
-  const s = solidify({ pos: body.figure(), idx: body.worn.idx }, h, THIN);
+  const s = solidify(body.surface(), h, THIN);
   return [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }];
 }
 /** The props as they are held in this pose: closed solids sunk into the hands, so the export joins them to the body. */

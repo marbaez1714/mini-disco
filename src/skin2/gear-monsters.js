@@ -1,29 +1,43 @@
 // Monsters and machines: zombie, robot, astronaut, skeleton and werewolf. Modes made with mode-kit.js; what each field does is at the top of modes.js.
-import { CM, FOAM, RAD, bands, both, crate, dome, drum, egg, joints, lerp, loft, on, onFeet, onHead, pad, rope, snout, spike, trunk, twice } from './mode-kit.js';
+import { CM, FOAM, RAD, bands, blowUp, both, crate, crisp, curve, dome, drum, egg, horn, joints, lerp, lock, loft, on, onFeet, onHead, pad, patch, rope, snout, stack, surface, trunk, twice } from './mode-kit.js';
 import { stumps } from './limbs.js';
+import { skull } from './patches.js';
 
 const DARK = '#2b2f35', BONE = '#efe6cf', MEAT = '#a3282c';
 const CUTOFFS = { bare: 'bottom', top: 7, leg: 1.42, ease: 1.3, hang: 0.5, legHang: 0.6, flare: 1.4, drop: 0.8, ragged: 3 };
 
 // --- robot ------------------------------------------------------------------------------------------------------------------------------
+/** Made of plates: every edge of a box and every rim stays sharp. What is round needs enough sides, or those show too. */
+const plated = (shape) => crisp(shape, 30), box = (o, half, cut) => plated(crate(o, half, cut)), dial = (o, d, n, rings) => plated(drum(o, d, n, rings)), soft = (shape) => crisp(shape, 180);
 const STEEL = '#8fa3ad', IRON = '#5b6b75', GLOW = '#59e0d2', AMBER = '#f2a93b', RED = '#d8432f';
-const robotHead = (b) => onHead(b, [
-  crate([0, 1, 0.6], [11.4, 13.4, 12.6], 1.8), crate([0, 2.8, 12.6], [9.2, 5.6, 2], 1.2), ...twice((s) => drum([s * 4.3, 3, 13.4], [0, 0, 1], 10, [[0, s > 0 ? 3.4 : 2.7], [2.2, s > 0 ? 3.2 : 2.5], [2.6, 2]])),
-  ...[-4.8, -1.6, 1.6, 4.8].map((x) => crate([x, -7.4, 13], [1.1, 2.4, 1.5], 0.5)), ...both(drum([10.6, 1.4, 0.4], [1, 0, 0], 10, [[0, 4.4], [2, 4.4], [2.6, 3.4], [4.6, 1.8]])),
-  rope([[0, 12, 0], [0.4, 19, 0], [-0.4, 25, 0]], 2.2, 7), egg([-0.4, 26.4, 0], [3.2, 3.2, 3.2]),
-]);
-function robotBody(b) {
-  const T = trunk(b), c = T.bulk(20, 46), h = T.bulk(-6, 10), w = Math.min(c.half + 0.6, 19), d = (c.front + c.back) / 2 + 2, m = (c.front - c.back) / 2, dh = (h.front + h.back) / 2 + 1.6, z = m + d;
-  const chest = { spine_02: 0.5, spine_03: 0.5 }, dial = [7, 34];
+/** How far forward a nose reaches, in the terms of onHead: what covers a face has to go past it. */
+const noseOf = (b, cast) => { const { eye, k, wide, c } = skull(b); return Math.max(...[-2.6, -3.8, -5].map((y) => ((cast([0, eye + y * k * CM, 100], [0, 0, -1])?.[2] ?? -99) - c[2]) / (wide * CM))); };
+/** Shapes for a head whose front comes forward `far` times as much. */
+const forward = (shapes, far) => shapes.map((x) => ({ ...x, pts: x.pts.map(([x, y, z]) => [x, y, z > 0 ? z * far : z]) }));
+const robotHead = (b, g, { cast }) => onHead(b, forward([
+  box([0, 1, 0.6], [11.4, 13.4, 12.6], 1.8), box([0, 2.8, 12.6], [9.2, 5.6, 2], 1.2), ...twice((s) => dial([s * 4.3, 3, 13.4], [0, 0, 1], 18, [[0, s > 0 ? 3.4 : 2.7], [2.2, s > 0 ? 3.2 : 2.5], [2.6, 2]])),
+  ...[-4.8, -1.6, 1.6, 4.8].map((x) => box([x, -7.4, 13], [1.1, 2.4, 1.5], 0.5)), ...both(dial([10.6, 1.4, 0.4], [1, 0, 0], 18, [[0, 4.4], [2, 4.4], [2.6, 3.4], [4.6, 1.8]])),
+  rope([[0, 12, 0], [0.4, 19, 0], [-0.4, 25, 0]], 2.2, 10), egg([-0.4, 26.4, 0], [3.2, 3.2, 3.2]),
+], Math.max(1, (noseOf(b, cast) + 0.8) / 13.2)));
+function robotBody(b, g, { cast }) {
+  const T = trunk(b), c = T.bulk(20, 46), h = T.bulk(-6, 10), S = surface(b, T, cast), out = (deg) => [6, 8, 10, 12, 14].map((y) => S.round(deg, y, 0.8)), v = [0, 90, 180].map((deg) => Math.max(...out(deg).map((p) => Math.abs(p[deg === 90 ? 0 : 2])))), w = Math.min(c.half + 0.6, 19);
+  const full = Math.max(1, ...[30, 45, 60, 120, 135, 150].flatMap((deg) => out(deg).map(([x, , z]) => Math.hypot(x / v[1], z / (z > 0 ? v[0] : v[2]))))); v.forEach((x, i) => { v[i] = x * full; });      // an oval round what is worn there, which is squarer than one
+  // both boxes are deeper than the waist between them
+  const deep = (o, by) => { const front = Math.max(o.front + by, v[0] * 1.06 + 1.2), back = Math.max(o.back + by, v[2] * 1.06 + 1.2); return [(front + back) / 2, (front - back) / 2]; }, [d, m] = deep(c, 2), [dh, mh] = deep(h, 2.4), z = m + d;
+  const chest = { spine_02: 0.5, spine_03: 0.5 }, at = [7, 34], tin = stack([[2, 0.98], [8.4, 0.98], [8.8, 1.06], [12.4, 1.06], [12.8, 0.98], [19, 0.98]].map(([y, k]) => [y, v[1] * k, v[0] * k, v[2] * k]), 28);      // the waist: a tin with a band round it, wide enough to hold the wearer
   return [
-    ...T.put([crate([0, 31, m], [w, 16.4, d], 2.2), crate([-6.4, 34.6, z - 2], [6.6, 5.4, 3.6], 0.9), drum([dial[0], dial[1], z - 5], [0, 0, 1], 12, [[0, 6], [6, 6], [6.6, 5.2]]), rope([[dial[0] + 1.6, dial[1] - 1.6, z + 1.4], [dial[0] - 3.2, dial[1] + 3.2, z + 1.8]], [1.3, 0.9], 5),
-      ...[-10, -5, 0, 5, 10].map((x) => drum([x, 22.4, z - 5], [0, 0, 1], 8, [[0, 1.9], [6.2, 1.9], [6.8, 1.2]]))], chest, { lump: FOAM, least: 6 }),
-    ...T.put([crate([0, -1, (h.front - h.back) / 2], [h.half + 0.6, 8, dh], 2)], 'pelvis', { lump: FOAM + 10, least: 6 }), ...T.bend([drum([0, 5, m], [0, 1, 0], 12, [[0, w * 0.76], [3, w * 0.8], [6, w * 0.76], [11, w * 0.76]])], { lump: FOAM + 11 }),
-    ...T.put([drum([0, 45, -2.6], [0, 1, 0], 10, [[0, 9.4], [4, 9], [5, 8], [9, 7.6]])], { spine_03: 0.6, neck_01: 0.4 }, { lump: FOAM + 12 }),
+    ...T.put([box([0, 31, m], [w, 16.4, d], 2.2), box([-6.4, 34.6, z - 2], [6.6, 5.4, 3.6], 0.9), dial([at[0], at[1], z - 5], [0, 0, 1], 24, [[0, 6], [6, 6], [6.6, 5.2]]), rope([[at[0] + 1.6, at[1] - 1.6, z + 1.4], [at[0] - 3.2, at[1] + 3.2, z + 1.8]], [1.3, 0.9], 8, { ends: true }),
+      ...[-10, -5, 0, 5, 10].map((x) => dial([x, 22.4, z - 5], [0, 0, 1], 16, [[0, 1.9], [6.2, 1.9], [6.8, 1.2]]))], chest, { lump: FOAM, least: 6 }),
+    ...T.put([box([0, -1, mh], [Math.max(h.half + 1.4, v[1] * 1.06 + 1), 8, dh], 2)], 'pelvis', { lump: FOAM + 10, least: 6 }), ...T.bend([plated(tin)], { lump: FOAM + 11 }),
+    ...T.put([dial([0, 45, -2.6], [0, 1, 0], 20, [[0, 9.4], [4, 9], [5, 8], [9, 7.6]])], { spine_03: 0.6, neck_01: 0.4 }, { lump: FOAM + 12 }),
   ];
 }
-const robotJoints = (b) => [...joints('uptwist_', 'upperarm_', 8)(b).map((x, i) => ({ ...x, w: on(b, { ['upperarm_' + 'lr'[i]]: 0.6, spine_03: 0.4 }) })), ...joints('upperarm_', 'lowerarm_', 6.6)(b), ...joints('thigh_', 'calf_', 8.4)(b)].map((x, i) => ({ ...x, lump: FOAM + 14 + i, least: 3 }));
-const boxFeet = onFeet(() => [loft([[-26, 7.4, 8], [-24.6, 8.4, 9.4], [-4, 9.2, 9.4], [3, 9.2, 7], [4.6, 8.2, 5.6]].map(([u, r, h]) => [[u, 0, -r], [u, 0, r], [u, h - 1.6, r], [u, h, r - 1.6], [u, h, 1.6 - r], [u, h - 1.6, -r]]))]);
+/** Balls on the joints, as large as it takes to stand out of the sleeves. */
+const robotJoints = (b, g, { cast }) => [['uptwist_', 'upperarm_', 7], ['upperarm_', 'lowerarm_', 6], ['thigh_', 'calf_', 7.4]].flatMap(([upper, lower, least]) => {
+  const o = b.head[lower + 'l'].toArray(), wide = [1, -1].map((s) => { const p = cast(o, [0, 0, s]); return p ? Math.abs(p[2] - o[2]) / CM : 0; }), r = Math.max(least, (wide[0] + wide[1]) / 2 + 0.6);
+  return joints(upper, lower, r)(b).map((x, i) => (lower === 'upperarm_' ? { ...x, w: on(b, { ['upperarm_' + 'lr'[i]]: 0.6, spine_03: 0.4 }) } : x));
+}).map((x, i) => ({ ...x, lump: FOAM + 14 + i, least: 3 }));
+const boxFeet = onFeet(() => [plated(loft([[-26, 7.4, 8], [-24.6, 8.4, 9.4], [-4, 9.2, 9.4], [3, 9.2, 7], [4.6, 8.2, 5.6]].map(([u, r, h]) => [[u, 0, -r], [u, 0, r], [u, h - 1.6, r], [u, h, r - 1.6], [u, h, 1.6 - r], [u, h - 1.6, -r]])))]);
 
 // --- astronaut --------------------------------------------------------------------------------------------------------------------------
 const SPACE = '#f1f0ea', GREY = '#8d979d', ORANGE = '#e8672c';
@@ -44,30 +58,63 @@ function chestPanel(b) {
 const moonFeet = onFeet(() => [pad([[-27, 6, 10], [-25, 8.4, 13], [-12, 9.6, 14.4], [-2, 10.4, 12.4], [5, 9.8, 10], [8, 7.4, 7]]), loft([[-28, 7], [-25.4, 9.6], [-2, 11.6], [6.4, 10.8], [9.6, 7.6]].map(([u, r]) => [[u, 0, -r], [u, 0, r], [u, 3, r], [u, 3, -r]]))]);
 
 // --- skeleton ---------------------------------------------------------------------------------------------------------------------------
-const skullHead = (b) => onHead(b, [
-  dome([[-6, 10.8, 7.4, 6], [-3, 12.6, 9.2, 8.8], [2, 12.8, 9.6, 10], [7, 12.4, 9.4, 10], [11, 9.4, 7.6, 8], [13.8, 3.6, 3, 3]]), snout([[3, -6.6, 7.4, 3.6], [9, -7.4, 6.8, 4.2], [12.8, -7.8, 5.2, 4]], 10),
-  ...twice((s) => egg([s * 4.2, 1.4, 11.2], [3.3, 3.4, 2.8])), spike([0, -2.8, 11.2], [0, 1, 13.4], 1.9, 3),
-  loft([-54, -28, 0, 28, 54].map((d) => [[-8.1, 8], [-8.1, 12.9], [-6.9, 12.9], [-6.9, 8]].map(([y, r]) => [Math.sin(d * RAD) * r * 0.56, y, Math.cos(d * RAD) * r * 0.42 + 8.1]))),
-  ...[-3.2, -1.1, 1.1, 3.2].map((x) => crate([x, -7.5, 13 - x * x * 0.1], [0.75, 2.2, 0.9], 0.3)),
-]);
-/** Points round the trunk at height y, from one angle to another (0 in front), `off` outside it. */
-const round = (T, y, from, to, off, n = 7) => { const { half, front, back } = T.bulk(y - 2.4, y + 2.4); return Array.from({ length: n }, (_, i) => { const a = lerp(from, to, i / (n - 1)) * RAD, s = Math.sin(a), c = Math.cos(a); return [s * (half + off), y, c * ((c > 0 ? front : back) + off)]; }); };
-const cage = (b) => { const T = trunk(b), W = [[21, 0.86], [27, 0.96], [33, 1], [39, 0.94]]; return [...W.flatMap(([y, k]) => T.bend([1, -1].map((s) => rope(round(T, y, 4 * s, 176 * s, 0.9, 9).map(([x, h, z]) => [x * k, h + (z < 0 ? 2.4 : 0) + Math.abs(x) * 0.06, z]), 2.1, 6)))), ...T.bend([rope([18, 26, 34, 42].map((y) => [0, y, T.bulk(y - 2, y + 2).front + 0.7]), [1.7, 2.3, 2.6, 2.3], 6), rope([46, 38, 30, 20, 10, 2].map((y) => [0, y, -T.bulk(y - 2, y + 2).back - 0.4]), 2.4, 6)])].map((x, i) => ({ ...x, lump: FOAM + i, least: 1.5 })); };
-const hipBone = (b) => { const T = trunk(b), h = T.bulk(-4, 6); return T.put([...both(egg([h.half * 0.56, 4, h.front * 0.4], [h.half * 0.5, 6.4, h.front * 0.86])), egg([0, -2.4, h.front * 0.5], [5.4, 3.4, h.front * 0.7])], 'pelvis', { lump: FOAM + 12, least: 1.5 }); };
+/** The skull, its own shape all the way: [up, front, side, back], with hollows for eyes and nose, a brow, cheekbones and temples. It is larger than the head inside, or the hollows would lay the face bare. */
+const SKULL = [[-7.6, 11.4, 5.8, 3.4], [-6.8, 12.4, 6.4, 4.4], [-5.4, 12.8, 7, 5.6], [-3.8, 13, 8.4, 7.4], [-2.2, 13, 9.4, 8.8], [0, 13, 9.5, 9.8], [2.4, 13.2, 9.4, 10.4], [4.6, 13.5, 9.6, 10.7], [7.4, 12.8, 9.6, 10.4], [10, 10.8, 8.5, 9.2], [12, 7.9, 6.7, 7.1], [13.3, 4.6, 4, 4.2], [13.8, 1.6, 1.4, 1.5]], BIG = 1.18, SOCKET = [4.5, 1.2];
+const skullShell = () => {
+  const rows = [-7.6, -7.2, -6.4, -5.4, -4.5, -3.6, -2.7, -1.8, -0.8, 0.2, 1.2, 2.2, 3.2, 4.2, 5.2, 6.6, 8.2, 9.8, 11.2, 12.4, 13.3, 13.8], dirs = [...Array.from({ length: 23 }, (_, i) => (i - 11) * 6), ...Array.from({ length: 13 }, (_, i) => 81 + i * 16.5)], step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, hump = (u, v) => Math.exp(-(u * u + v * v));
+  return soft(loft(rows.map((y) => {
+    let i = 0; while (i < SKULL.length - 2 && y > SKULL[i + 1][0]) i++; const t = (y - SKULL[i][0]) / (SKULL[i + 1][0] - SKULL[i][0]), [front, side, back] = [1, 2, 3].map((q) => lerp(SKULL[i][q], SKULL[i + 1][q], t));
+    return dirs.map((d) => {
+      const s = Math.sin(d * RAD), c = Math.cos(d * RAD), r = 1 / Math.hypot(s / side, c / (c > 0 ? front : back)), x = Math.abs(s * r), face = c > 0 ? 1 : 0;
+      const eye = Math.hypot((x - SOCKET[0]) / 3.3, (y - SOCKET[1] + (x - SOCKET[0]) * 0.14) / 3.1), nose = Math.hypot(x / lerp(2.1, 0.9, step(-5.6, -1.4, y)), (y + 3.5) / 2.3);
+      return [s, c].map((v) => v * (r + face * (-2.9 * (1 - step(0.5, 1.15, eye)) - 1.5 * (1 - step(0.45, 1.2, nose)) + 0.7 * hump((x - 4.6) / 3, (y - 4.9) / 1.2) + 1 * hump((x - 7.6) / 2, (y + 2.4) / 1.4)) - 0.7 * hump((Math.abs(d) - 74) / 16, (y - 3.4) / 3))).reduce((p, v, q) => (q ? [p[0], y, v] : [v]), []);
+    });
+  })));
+};
+/** Points on the curve of the jaws, `r` in front and as far to the sides as teeth go. */
+const jawAt = (d, r, y) => [Math.sin(d * RAD) * r * 0.62, y, 4.4 + Math.cos(d * RAD) * (r - 4.4)];
+const skullHead = (b, g, { cast }) => {
+  // a nose that sticks out further than the hollow for it is deep: the front of the skull comes forward
+  const far = Math.max(1, (noseOf(b, cast) / BIG + 0.4) / 11.8), shapes = [
+    skullShell(), soft(rope(curve([[-7.4, -3.6, 1.4], [-7.6, -7.4, 2], [-6.6, -10.4, 4.6], [-4.4, -11.5, 9.4], [0, -11.8, 11.6], [4.4, -11.5, 9.4], [6.6, -10.4, 4.6], [7.6, -7.4, 2], [7.4, -3.6, 1.4]], 2), [2.05, 1.95], 10, { ends: true, up: [0, 0.8, 0.6] })),
+    ...twice((s) => egg([s * SOCKET[0], SOCKET[1], 8.3], [2.7, 2.6, 1.5])), egg([0, -3.7, 11], [1.4, 1.7, 0.7], 8),
+    soft(loft([-80, -56, -28, 0, 28, 56, 80].map((d) => [[-10.6, 7], [-10.6, 11.2], [-6.6, 11.2], [-6.6, 7]].map(([y, r]) => jawAt(d, r, y))))),
+    ...[[-7.7, 1.25], [-9.8, 1.05]].flatMap(([y, h]) => [-62, -37, -12.5, 12.5, 37, 62].map((d) => { const p = jawAt(d, 11.5, y); return soft(crate(p, [1.02, h, 0.95], 0.35)); })),
+  ];
+  return blowUp(b, onHead(b, forward(shapes, far)), BIG);
+};
+/** Ribs that lie on the body: from the spine out and down, round the side and up again to the breastbone. */
+const cage = (b, g, { cast }) => {
+  const T = trunk(b), S = surface(b, T, cast), way = [[173, 2.6], [150, 3], [120, 1.6], [92, 0], [66, -1.6], [42, -2.4], [22, -1.4], [8, 0.4]];
+  const ribs = [[18.6, 0.8], [24, 0.95], [29.4, 1], [34.8, 1], [40, 0.8]].flatMap(([y, k]) => [1, -1].map((s) => rope(way.map(([d, h]) => S.round(d * s, y + h * k, 0.4)), way.map((_, i) => [1.5, 1.75 - i * 0.03]), 8, { ends: true, up: [0, 1, 0] })));
+  const bone = (list) => rope(list.map((p) => p.slice(0, 3)), list.map((p) => p[3]), 10, { ends: true, up: [0, 0, 1] });
+  const breast = bone([[17, [1.2, 1.2]], [21, [1.7, 1.4]], [27, [1.9, 1.5]], [33, [2, 1.5]], [38, [2.3, 1.6]], [42, [2.6, 1.6]]].map(([y, r]) => [0, y, S.front(0, y)[2] + 0.5, r]));
+  const back = Array.from({ length: 23 }, (_, i) => { const y = 2 + i * 2, p = S.round(180, y, 0.3); return [0, y, p[2], i % 2 ? [2.7, 2.2] : [1.9, 1.7]]; });
+  return T.bend([...ribs, breast, bone(back)]).map((x, i) => ({ ...x, lump: FOAM + i, least: 1.5 }));
+};
+/** The pelvis: a dished blade on either hip that runs down to the front, where the two meet, and the tail of the spine between them behind. */
+const hipBone = (b, g, { cast }) => {
+  const T = trunk(b), S = surface(b, T, cast), line = curve([[158, 4.6], [142, 8.4], [114, 10], [84, 9.4], [58, 6.4], [40, 2.6], [22, -2], [6, -3.6], [6, -6], [24, -6.2], [48, -3.4], [80, -1], [116, -0.4], [146, 0.6]], 2, true);
+  const rise = (d, y) => Math.max(Math.min(1, (60 - d) / 25), lerp(0.25, 1.1, Math.min(1, Math.max(0, (y + 1) / 8))));      // proud along the crest and in front, flush with the thigh below
+  const wing = (s) => patch((d, y, out) => S.round(d * s, y, out > 0 ? out * rise(d, y) : out), line, [88, 4.4], [[1, 0.2], [0.98, 1.3], [0.93, 1.9], [0.84, 1.9], [0.7, 1.4], [0.5, 1.1], [0.25, 1], [0.06, 1]], 3);
+  const low = [8, 4.6, 1, -2.4, -5.4].map((y, i) => [...S.round(180, y, 0.4).slice(0, 3), [[2.6, 1.8], [3.8, 2], [3.4, 2], [2.4, 1.7], [1.3, 1.3]][i]]);
+  return T.put([wing(1), wing(-1), egg([0, -4.8, S.front(0, -4.8)[2] + 0.2], [3, 2.2, 1.9]), rope(low.map((p) => p.slice(0, 3)), low.map((p) => p[3]), 10, { ends: true, up: [0, 0, 1] })], 'pelvis', { lump: FOAM + 12, least: 1.5 });
+};
 
 // --- werewolf ---------------------------------------------------------------------------------------------------------------------------
 const FUR = '#7b5436', BELLY = '#b98d5e';
 const wolfHead = (b) => onHead(b, [
-  dome([[-11, 7, 8.4, 7.4], [-7, 11.4, 11.6, 10], [-1, 12.6, 11.4, 11.4], [5, 12.4, 10.6, 11], [10, 9.8, 8.6, 9.2], [13.8, 4, 3.6, 4]]), snout([[7, -2.4, 6.4, 5], [12.6, -2.6, 5.2, 4], [18, -2.8, 4, 3.1], [21.6, -2.4, 2.6, 2]]), egg([0, -0.4, 21.6], [2.4, 1.9, 1.8], 8),
-  snout([[6, -8.6, 5.4, 3], [12, -9.4, 4.2, 2.4], [17.4, -9.6, 2.6, 1.7]]), snout([[6, -6.4, 5, 2.8], [15.6, -6.8, 3.4, 2.4]]),
-  ...twice((s) => spike([s * 3.1, -4.4, 17.2], [s * 3.1, -9, 17.8], 1.5, 4)), ...twice((s) => spike([s * 3.9, -4.2, 12.6], [s * 3.9, -7.8, 13], 1.3, 4)), ...twice((s) => spike([s * 2.6, -8.4, 14.6], [s * 2.8, -4.6, 15], 1.2, 4)),
-  ...both(spike([6.4, 9, -0.6], [9.6, 21, -1.6], 4.4, 6)), ...twice((s) => egg([s * 4.2, 2.8, 10.9], [2.3, 2, 1.9], 8)), ...twice((s) => egg([s * 4, 2.8, 12.5], [0.9, 1.3, 0.8], 6)), ...both(rope([[1.6, 4.4, 12.8], [4.4, 5.8, 12], [7.8, 6.8, 8.6]], [1.4, 1.7, 1.2], 6)),
+  dome([[-11, 7, 8.4, 7.4], [-7, 11.4, 11.6, 10], [-1, 12.6, 11.4, 11.4], [5, 12.4, 10.6, 11], [10, 9.8, 8.6, 9.2], [13.8, 4, 3.6, 4]]), soft(snout([[7, -2.4, 6.8, 5.2], [12.6, -2.6, 5.4, 4.2], [17.6, -2.8, 4.3, 3.4], [21, -2.6, 3.4, 2.8], [22.8, -2.4, 1.8, 1.6]], 12)), egg([0, -0.2, 21.8], [2.4, 1.9, 1.8], 8),
+  soft(snout([[6, -8.8, 5.6, 3.1], [12, -9.5, 4.5, 2.5], [16.6, -9.7, 3.5, 2.1], [19, -9.6, 2.4, 1.6], [20, -9.5, 1.2, 0.9]], 12)), soft(snout([[6, -6.4, 5, 2.8], [13.4, -6.7, 3.9, 2.6], [15.8, -6.8, 2.6, 1.8]], 12)),
+  ...twice((s) => horn([s * 3.2, -4, 18], [s * 3.5, -9.4, 18.8], [1.4, 1.2], { up: [s, 0, 0.4] })), ...twice((s) => horn([s * 4.3, -4.2, 13], [s * 4.8, -8.6, 13.2], [1.4, 1.1], { up: [s, 0, 0] })), ...twice((s) => horn([s * 2.9, -9, 15.6], [s * 3.4, -5.2, 16.2], [1.2, 1.1], { up: [s, 0, 0.3] })),
+  ...both(horn([6, 7.4, -0.8], [9.8, 21.4, -1.2], [4.7, 2.8], { n: 10, up: [0.25, 0, 1], bend: [0.5, 0, 0] })), ...twice((s) => egg([s * 4.2, 2.8, 10.9], [2.3, 2, 1.9], 8)), ...twice((s) => egg([s * 4, 2.8, 12.5], [0.9, 1.3, 0.8], 6)), ...both(rope([[1.8, 4.4, 12.6], [4.4, 5.9, 11.8], [6.8, 6.7, 9.6], [8, 6.8, 7.8]], [1.3, 1.7, 1.5, 1.1], 8, { ends: true })),
 ]);
-/** Shaggy tufts round the neck and over the shoulders. */
-const mane = (b) => onHead(b, [35, 65, 95, 125, 155, 180, -155, -125, -95, -65, -35].map((d, i) => { const s = Math.sin(d * RAD), c = Math.cos(d * RAD), l = i % 2 ? 1 : 1.12; return spike([s * 8, -3, c * 7.4 - 1], [s * 14.6 * l, -14.4 * l, c * 13.4 * l - 1], 5, 6); })).map((x, i) => ({ ...x, lump: FOAM + i, least: 2 }));
-const wolfTail = (b) => { const T = trunk(b), z = -T.bulk(-4, 6).back; return T.put([rope([[0, 4, z + 4], [0, 1, z - 5], [2, -8, z - 13], [4, -19, z - 17], [5, -30, z - 17]], [3.6, 4.4, 6.2, 6, 1.6], 8)], 'pelvis', { lump: FOAM + 14, least: 3 }); };
-const chestFur = (b, g, { ahead }) => { const T = trunk(b); return T.put([[0, 40, 5], [-5, 37, 4.6], [5, 37, 4.6], [-2.6, 33, 4.4], [2.8, 33, 4.4], [0, 28, 4]].map(([x, y, r]) => { const z = ahead(x * T.U, T.hips + y * T.U, 2 * CM) / T.U; return spike([x, y, z - 1.4], [x * 1.1, y - 8, z + 2.4], r, 6); }), { spine_02: 0.4, spine_03: 0.6 }, { lump: FOAM + 15, least: 1 }); };
-const wolfFeet = onFeet(() => [pad([[-12, 5.4, 8], [-7, 7.6, 10.4], [0, 8.8, 9.4], [5, 8, 7]]), ...[-5.4, 0, 5.4].map((v) => egg([5.4, 3.4, v], [4.6, 3.6, 3.2], 8)), ...[-5.4, 0, 5.4].map((v) => spike([8, 3.2, v], [15, 1.6, v * 1.1], 2.2, 5))]);
+/** Shaggy locks round the neck and over the shoulders, their tips turned out. */
+const mane = (b) => onHead(b, [35, 65, 95, 125, 155, 180, -155, -125, -95, -65, -35].map((d, i) => { const s = Math.sin(d * RAD), c = Math.cos(d * RAD), l = i % 2 ? 1 : 1.12; return lock([[8, 0.6], [11, -3.6], [12.6, -8.4], [13.4 * l, -12.6 * l], [15.6 * l, -16 * l]].map(([r, y]) => [s * r, y, c * r * 0.92 - 1]), 4.7, 2.9, [s, 0, c]); })).map((x, i) => ({ ...x, lump: FOAM + i, least: 2 }));
+const wolfTail = (b) => { const T = trunk(b), z = -T.bulk(-4, 6).back; return T.put([rope(curve([[0, 4, z + 4], [0, 1, z - 5], [2, -8, z - 13], [4, -19, z - 17], [5, -28, z - 17.4]], 2), [3.6, 3.9, 4.4, 5.3, 6.1, 6.4, 6, 4.4, 2.2], 12, { ends: true })], 'pelvis', { lump: FOAM + 14, least: 3 }); };
+/** Tufts on the chest, the upper ones over the lower ones, each growing out of it. */
+const chestFur = (b, g, { cast }) => { const T = trunk(b), S = surface(b, T, cast); return T.put([[0, 27.4, 3.5], [-3, 31.4, 3.7], [3, 31.4, 3.7], [-6.2, 35.4, 3.7], [6.2, 35.4, 3.7], [0, 36.6, 4.4]].map(([x, y, r]) => lock([[3.4, -3.2], [0.8, -1.1], [-2.6, 0.5], [-6.2, 1.2], [-9.4, 1.5]].map(([h, out], i) => S.front(x * (1 + i * 0.03), y + h, out)), r, 1.9, [0, 0, 1])), { spine_02: 0.4, spine_03: 0.6 }, { lump: FOAM + 15, least: 1 }); };
+const wolfFeet = onFeet(() => [soft(pad([[-13, 5, 7], [-12, 6.2, 9], [-7, 7.9, 10.7], [0, 8.8, 9.4], [5, 8, 7.2], [7, 5, 4.6]])), ...[-5.4, 0, 5.4].map((v) => egg([5.4, 3.4, v], [4.6, 3.6, 3.2], 8)), ...[-5.4, 0, 5.4].map((v) => horn([7.4, 3.6, v], [15, 1.6, v * 1.1], 2.2, { bend: [0, 0.9, 0] }))]);
 
 const PUFF = { neck: true, sleeve: 1.92, leg: 1.8, ease: 3.8, hang: 0.8, legHang: 0.8, flare: 0.8, drop: 3 }, BONES = (a, b, c, d) => [[0, a], [0.22, b], [0.74, c], [1, d]];
 export const MONSTERS = { stump: stumps, robotHead, robotBody, robotJoints, boxFeet, steelCuffs: bands([[-3, 5.4], [-2, 6.6], [2, 6.6], [3, 5.4]], 2.4), helmet, lifePack, chestPanel, moonFeet, gloveRings: bands([[-2.4, 6], [-1.8, 7.2], [1.4, 7.2], [2, 6]], 2.6), skullHead, cage, hipBone, wolfHead, mane, wolfTail, chestFur, wolfFeet };
@@ -81,8 +128,8 @@ export const MONSTER_MODES = {
   astronaut: { label: 'Astronaut', slot: 'mode', hides: ['head', 'eyes', 'hair', 'beard', 'over', 'top', 'back', 'bottom', 'feet'], hands: { long: 1.15, wide: 1.45, thick: 1.6, tip: 1.2, wrist: 1 }, skin: SPACE, pose: 'wave', cries: ['One small step…', 'Houston?', 'To infinity!', 'No Wi-Fi up here.', 'Is it lunch yet?'], sound: 'radio', boop: ['helmet', 1],
     parts: { helmet: { solid: 'helmet' }, pack: { solid: 'lifePack' }, panel: { solid: 'chestPanel' }, rings: { solid: 'gloveRings' }, paws: { solid: 'moonFeet' }, suit: PUFF, feet: { patch: 'shoe', tall: true, top: 23, ease: 4, toe: 3, upper: [[0, 9], [0.3, 8.8], [0.54, 8], [0.72, 7], [1, 6]], vamp: [8, 8.8, 11.4, 12], shaft: [[15, 4]], spring: 0, arch: 0.6, sole: 3, welt: 0.8 } },
     colours: { helmet: [SPACE, '#e9b13a', ORANGE, GREY, GREY], pack: [SPACE, GREY, ORANGE, ORANGE], panel: [GREY, RED, GLOW, AMBER, RED, SPACE], rings: ORANGE, paws: [SPACE, GREY], suit: SPACE, hands: GREY, feet: SPACE, 'feet.sole': GREY } },
-  skeleton: { label: 'Skeleton', slot: 'mode', hides: ['hair', 'beard'], skin: BONE, frame: { waist: 0.70, hips: 0.84, shoulders: 0.94, chest: 0.86, girth: { upperarm_: BONES(0.62, 0.56, 0.6, 0.98), lowerarm_: BONES(0.92, 0.66, 0.72, 0.94), thigh_: BONES(0.6, 0.48, 0.5, 0.86), calf_: BONES(0.84, 0.56, 0.7, 0.94) } }, pose: 'disco', cries: ['Rattle rattle!', 'I need a sandwich.', 'No guts, no glory!', 'Spooky, scary!', 'Humerus!'], sound: 'rattle', boop: ['head', 0],
-    parts: { head: { solid: 'skullHead' }, cage: { solid: 'cage', bare: 'top' }, hip: { solid: 'hipBone', bare: 'bottom' } }, colours: { head: [BONE, BONE, DARK, DARK, DARK, DARK, BONE, BONE, BONE, BONE], cage: BONE, hip: BONE, trunk: '#34343c' } },
+  skeleton: { label: 'Skeleton', slot: 'mode', hides: ['hair', 'beard'], hat: { size: 1.2, up: 1.4 }, skin: BONE, frame: { waist: 0.70, hips: 0.84, shoulders: 0.94, chest: 0.86, girth: { upperarm_: BONES(0.62, 0.56, 0.6, 0.98), lowerarm_: BONES(0.92, 0.66, 0.72, 0.94), thigh_: BONES(0.6, 0.48, 0.5, 0.86), calf_: BONES(0.84, 0.56, 0.7, 0.94) } }, pose: 'disco', cries: ['Rattle rattle!', 'I need a sandwich.', 'No guts, no glory!', 'Spooky, scary!', 'Humerus!'], sound: 'rattle', boop: ['head', 0],
+    parts: { head: { solid: 'skullHead' }, cage: { solid: 'cage', bare: 'top' }, hip: { solid: 'hipBone', bare: 'bottom' } }, colours: { head: [BONE, BONE, DARK, DARK, DARK, DARK, ...Array(12).fill(BONE)], cage: BONE, hip: BONE, trunk: '#34343c' } },
   werewolf: { label: 'Werewolf', slot: 'mode', hides: ['feet', 'hair', 'beard'], hat: { size: 1.12, up: 3 }, eyes: false, ragged: 3, frame: { shoulders: 1.16, arms: 1.06, chest: 1.12, girth: { upperarm_: [[0, 1.1], [1, 1.2]], lowerarm_: [[0, 1.3], [1, 1.2]] } }, hands: { long: 1.25, wide: 1.4, thick: 1.4, tip: 0.8 }, skin: FUR, pose: 'surrender', cries: ['AWOOOOO!', 'Who’s a good boy?', 'Grrrr.', 'Is that a full moon?', 'I had one bath.'], sound: 'howl', boop: ['head', 2],
     parts: { head: { solid: 'wolfHead' }, mane: { solid: 'mane' }, tail: { solid: 'wolfTail' }, chest: { solid: 'chestFur', bare: 'top' }, paws: { solid: 'wolfFeet' }, pants: { ...CUTOFFS, leg: 1.2 } },
     colours: { head: [FUR, BELLY, DARK, BELLY, '#6e1f26', ...Array(6).fill('#f6f0dc'), FUR, FUR, '#f4d23c', '#f4d23c', DARK, DARK, '#4b301d', '#4b301d'], mane: '#5f3f28', tail: FUR, chest: BELLY, paws: [FUR, FUR, FUR, FUR, DARK, DARK, DARK], pants: '#4d6a8f', tips: DARK } },

@@ -24,13 +24,13 @@ function aside(line, x, y) {
 }
 
 /** The hems of a garment with a `vest`, `bib` or `strap`: how far inside each of them a skin point is, in units. */
-export function shaped(b, g, { hips, z0, arm, neck: throat, bottom }) {
+export function shaped(b, g, { hips, z0, arm, throat, bottom }) {
   const X = b.head.upperarm_l.x, Y = b.head.upperarm_l.y - hips, soft = 3 * CM;
   const back = (p) => { const t = Math.min(1, Math.max(0, (z0 - p[2]) / soft / 2 + 0.5)); return t * t * (3 - 2 * t); };      // 0 in front, 1 behind
   if (g.vest) {
     const { neck, arm: hole, backNeck = neck, backArm = hole } = g.vest;
     const of = [
-      (p, h, k, w) => [Math.min((0.349 - throat(w)) * 20, Math.abs(p[0]) - lerp(along(neck, h), along(backNeck, h), k) * X), 'scoop'],
+      (p, h, k) => [Math.min(throat(p), Math.abs(p[0]) - lerp(along(neck, h), along(backNeck, h), k) * X), 'scoop'],
       (p) => [p[1] - bottom, 'bottom'],
       (p, h, k, w) => { const f = lerp(along(hole, h), along(backArm, h), k) * X - Math.abs(p[0]); return arm(w) > 0.5 && f > -0.5 ? NONE : [h < hole[0][0] - 0.2 && arm(w) <= 0.5 ? Math.max(f, 0.5) : f, 'arm']; },      // far below the armhole nothing is outside it, however wide the hips
     ];
@@ -42,7 +42,7 @@ export function shaped(b, g, { hips, z0, arm, neck: throat, bottom }) {
   }
   const s = g.strap, half = (s.wide / 2) * (Y / MAN), line = (l) => l?.map(([x, h]) => [x * X, hips + h * Y]), lines = [line(s.front), line(s.back)], lows = [s.low, s.backLow];
   const of = (p, w, n) => {
-    const i = p[2] < z0 ? 1 : 0, l = lines[i]; if (!l || arm(w) > 0.5 || throat(w) > 0.349) return NONE;
+    const i = p[2] < z0 ? 1 : 0, l = lines[i]; if (!l || arm(w) > 0.5 || throat(p) < 0) return NONE;
     if (n === 3) return [lows[i] === undefined ? 9 : p[1] - hips - lows[i] * Y, 'end'];
     const d = aside(l, Math.abs(p[0]), p[1]); return [n === 1 ? half + d : half - d, 'strap'];
   };

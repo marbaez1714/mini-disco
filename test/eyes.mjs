@@ -30,7 +30,7 @@ for (const id of mascots) {
   }
   let set = [id]; for (let n = 0; n < runs; n++) {
     set = tidy(randomEyes(set)); const [name, pose] = Object.entries(poses)[(n * 7) % Object.keys(poses).length]; body.wear(set).set(land(body, pose));
-    let r; for (const h of [0.2, 0.23, 0.27]) { const s = solidify({ pos: body.figure(), idx: body.worn.idx }, h, 0.01); r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], EXPORT); if (r.solid && r.pieces === 1) break; }
+    let r; for (const h of [0.2, 0.23, 0.27]) { const s = solidify(body.surface(), h, 0.01); r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], EXPORT); if (r.solid && r.pieces === 1) break; }
     if (!r.solid || r.pieces !== 1) oops(set.join('+'), name, `closed ${r.solid}, ${r.pieces} pieces`);
   }
 }

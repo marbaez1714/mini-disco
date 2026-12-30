@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import BASE_MALE from './looks/Male.js';
 import BASE_FEMALE from './looks/Female.js';
 import BASE_HEAVY from './looks/Heavy.js';
-import { follow, unfold } from './bend.js';
+import { easeArms, follow, unfold } from './bend.js';
 import { GARMENTS, dress, pressCloth, tidy } from './costumes.js';
 import { without } from './limbs.js';
 import { colours } from './colours.js';
@@ -18,6 +18,7 @@ import { makeRoom } from './fit.js';
 import { curlToes } from './gear-clown.js';
 import { withHands } from './hands.js';
 import { grasp, shapeHands } from './props.js';
+import { calm, smootherOf } from './smooth.js';
 import { framed, reshape, sameShape, tidyShape } from './shape.js';
 
 export const LOOK_KEY = 'mini-muster-skin-look';
@@ -54,6 +55,9 @@ export function loadBody() {
   };
   // The bone each vertex follows most: for picking and for telling limbs from the trunk.
   decoded.main = new Uint8Array(n).map((_, v) => si[v * 4]);
+  // Ridges that were made for flat facets are eased out, but not on hands, feet and face, which props, the floor and the scale go by.
+  const EASE = { hand: 0, head: 0, foot: 0 };
+  decoded.pos = calm(pos, idx, (v) => { let s = 0; for (let k = 0; k < 4; k++) s += sw[v * 4 + k] * (EASE[d.bones[si[v * 4 + k]].split('_')[0]] ?? 1); return s > 0.98 ? 1 : s; });
   // Upper-arm twist helpers (the game-engine rig has none): driven by the upper arm (its swing and half its roll), they
   // take half the upper arm's weight near the shoulder, so rolling the arm no longer wrings the shoulder.
   decoded.skinNames = [...d.bones]; decoded.twist = {};
@@ -124,7 +128,7 @@ function paint(d, n) {
 
 // --- the body ------------------------------------------------------------------------------------------------------
 const Q = () => new THREE.Quaternion();
-const RAISE_FROM = THREE.MathUtils.degToRad(95), RAISE_TO = THREE.MathUtils.degToRad(165);
+const RAISE_FROM = THREE.MathUtils.degToRad(60), RAISE_TO = THREE.MathUtils.degToRad(130);
 /** The same pose, wherever the whole figure stands (dropping it to the floor does not bend anything). */
 function same(a, b) {
   for (let i = 0; i < a.R.length; i++) if (a.R[i] !== b.R[i]) return false;
@@ -210,18 +214,19 @@ export class Body {
     return this;
   }
   /** What is drawn: the worn mesh with a corner of its own for every colour that meets there, so colours stop sharply at a hem.
-   *  `from`: which point of the worn mesh each drawn one is. */
+   *  `from`: which point of the smooth mesh (smooth.js) each drawn one is. */
   geometry() {
-    const b = this.worn, tint = colours(b), g = new THREE.BufferGeometry(), clay = this.paint.col, idx = new Uint32Array(b.idx.length), from = [], col = [], at = new Map(), c = new THREE.Color();
+    const b = this.worn, fine = smootherOf(b), tint = colours(b), g = new THREE.BufferGeometry(), clay = this.paint.col, idx = new Uint32Array(fine.idx.length), from = [], col = [], at = new Map(), c = new THREE.Color();
     for (let i = 0; i < idx.length; i++) {
-      const v = b.idx[i], own = tint?.[(i / 3) | 0] ?? ''; let set = at.get(own); if (!set) { if (own) c.set(own); at.set(own, set = { rgb: own && c.toArray(), of: new Int32Array(b.count).fill(-1) }); }      // each colour's own corners
-      if (set.of[v] < 0) { set.of[v] = from.push(v) - 1; const o = v * 3 < clay.length ? v * 3 : 0; if (own) col.push(...set.rgb); else col.push(clay[o], clay[o + 1], clay[o + 2]); }
+      const v = fine.idx[i], t = fine.of((i / 3) | 0), own = tint?.[t] ?? ''; let set = at.get(own); if (!set) { if (own) c.set(own); at.set(own, set = { rgb: own && c.toArray(), of: new Int32Array(fine.count).fill(-1) }); }      // each colour's own corners
+      if (set.of[v] < 0) { set.of[v] = from.push(v) - 1; const w = b.idx[t * 3], o = w * 3 < clay.length ? w * 3 : 0; if (own) col.push(...set.rgb); else col.push(clay[o], clay[o + 1], clay[o + 2]); }
       idx[i] = set.of[v];
     }
+    const rest = fine.put(b.pos), { si, sw } = fine.bones(b.si, b.sw);
     const pick = (a, n) => { const out = new Float32Array(from.length * n); from.forEach((v, i) => { for (let k = 0; k < n; k++) out[i * n + k] = a[v * n + k]; }); return new THREE.BufferAttribute(out, n); };
     g.setIndex(new THREE.BufferAttribute(from.length < 65535 ? Uint16Array.from(idx) : idx, 1));
-    g.setAttribute('position', pick(b.pos, 3).setUsage(THREE.DynamicDrawUsage));             // where the skin is now: see draw
-    g.setAttribute('rest', pick(b.pos, 3)); g.setAttribute('bone', pick(b.si, 4)); g.setAttribute('share', pick(b.sw, 4));
+    g.setAttribute('position', pick(rest, 3).setUsage(THREE.DynamicDrawUsage));             // where the skin is now: see draw
+    g.setAttribute('rest', pick(rest, 3)); g.setAttribute('bone', pick(si, 4)); g.setAttribute('share', pick(sw, 4));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(from.length * 3), 3).setUsage(THREE.DynamicDrawUsage)); normals(g);
     this.from = Uint32Array.from(from); return g;
   }
@@ -264,8 +269,8 @@ export class Body {
   /** Bring the mesh on screen up to date with the bones. `shown`: the figure as it was last drawn. */
   draw() {
     if (!this.stale) return;
-    const g = this.mesh.geometry, to = g.attributes.position.array, P = this.fitted(() => { this.settle(); return this.held(); }), { from } = this; this.stale = false; this.shown = P;
-    for (let i = 0; i < from.length; i++) { const v = from[i] * 3, o = i * 3; to[o] = P[v]; to[o + 1] = P[v + 1]; to[o + 2] = P[v + 2]; }
+    const g = this.mesh.geometry, to = g.attributes.position.array, P = this.fitted(() => { this.settle(); return this.held(); }), S = this.surface(P).pos, { from } = this; this.stale = false; this.shown = P;
+    for (let i = 0; i < from.length; i++) { const v = from[i] * 3, o = i * 3; to[o] = S[v]; to[o + 1] = S[v + 1]; to[o + 2] = S[v + 2]; }
     g.attributes.position.needsUpdate = true; normals(g);
   }
 
@@ -281,6 +286,12 @@ export class Body {
    *  worked out on `skin()`, whose hands hold nothing. */
   figure() { this.update(); return this.fitted(() => { this.settle(); return this.held(); }); }
   held() { const { worn } = this, P = grasp(this, worn, this.lay(worn)); if (worn.tips) for (let i = 1; i < P.length; i += 3) if (P[i] < 0) P[i] = 0; return P; }      // a plush hand on the floor is pressed flat, like cloth
+  /** The figure as it is seen and printed: its facets made into smooth surfaces (smooth.js), { pos, idx, of }: `of(t)` is the facet that triangle t came from. `P`: the points of the worn mesh, from figure() or skin(body.worn).
+   *  Nothing bulges through the floor that did not go through it. */
+  surface(P = this.figure(), d = this.worn) {
+    const s = smootherOf(d), pos = s.put(P); let low = 0; for (let i = 1; i < P.length; i += 3) if (P[i] < low) low = P[i];
+    for (let i = 1; i < pos.length; i += 3) if (pos[i] < low) pos[i] = low; return { pos, idx: s.idx, of: s.of };
+  }
   /** Run `fn` with the bones where the dressed figure is drawn: moved over for a helmet or knee pads (fit.js), if it wears any.
    *  Props and anything else that touches the dressed figure belong in here. The pose is as it was afterwards. */
   fitted(fn) {
@@ -312,7 +323,7 @@ export class Body {
   }
   /** The skinned shape, and how far each point moves from there as the skin settles. Clothes first go where the skin under them goes. */
   settleSkin(data, at) {
-    const skinned = this.blend(data, at); if (data === this.data) return { skinned, move: unfold(data, skinned, at.R) };
+    const skinned = this.blend(data, at); if (data === this.data) return { skinned, move: easeArms(data, skinned, unfold(data, skinned, at.R), this.raised) };
     this.lay(this.data); const move = follow(this.data, data, this.settled.get(this.data).move);
     const more = unfold(data, skinned.map((x, i) => x + move[i]), at.R); for (let i = 0; i < move.length; i++) move[i] += more[i];
     return { skinned, move };

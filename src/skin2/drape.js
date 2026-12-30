@@ -28,6 +28,17 @@ const arr = (v) => [v.x, v.y, v.z], of = (P, v) => [P[v * 3], P[v * 3 + 1], P[v 
 /** A point moved by a matrix. */
 const go = ({ elements: e }, p) => [e[0] * p[0] + e[4] * p[1] + e[8] * p[2] + e[12], e[1] * p[0] + e[5] * p[1] + e[9] * p[2] + e[13], e[2] * p[0] + e[6] * p[1] + e[10] * p[2] + e[14]];
 
+/** The skirt is hung as a coarse net (`rows` of points, each row once round, the first one the edge it hangs from) and drawn as one twice as fine, laid smoothly through the same points:
+ *  one row in between every two, and one point in between every two of a row. Returns its rows without the edge: of the coarse net are every second row and point. */
+export function finer(rows) {
+  const N = rows[0].length, K = rows.length - 1, put = (...l) => l[0][1].map((_, c) => l.reduce((t, [w, p]) => t + w * p[c], 0)), out = [];
+  const half = (k, i) => (k === 0 ? put([3 / 8, rows[0][i]], [6 / 8, rows[1][i]], [-1 / 8, rows[2][i]]) : k === K - 1 ? put([3 / 8, rows[K][i]], [6 / 8, rows[K - 1][i]], [-1 / 8, rows[K - 2][i]]) : put([9 / 16, rows[k][i]], [9 / 16, rows[k + 1][i]], [-1 / 16, rows[k - 1][i]], [-1 / 16, rows[k + 2][i]]));
+  for (let k = 0; k < K; k++) out.push(rows[0].map((_, i) => half(k, i)), rows[k + 1]);
+  return out.map((row) => row.flatMap((p, i) => [p, put([9 / 16, p], [9 / 16, row[(i + 1) % N]], [-1 / 16, row[(i + N - 1) % N]], [-1 / 16, row[(i + 2) % N]])]));
+}
+/** The points of the coarse net among those of the fine one. */
+const net = (grid) => grid.filter((_, k) => k % 2).map((row) => row.filter((_, i) => i % 2 === 0));
+
 /** The body the cloth can lie on: capsules round belly, thighs, shins and hips, { bone, A, B, r0, r1 } at rest. */
 const sizes = new WeakMap();
 function limbs(b) {
@@ -62,7 +73,7 @@ function stubs(all, lost) {
 const cut = new WeakMap();
 function pattern(b, d) {
   if (cut.has(d)) return cut.get(d);
-  const { grid, inner, rim, z0 } = d.drape, K = grid.length, N = grid[0].length, at = (v) => of(d.pos, v), turn = (p) => Math.atan2(p[0], p[2] - z0);
+  const { inner, rim, z0 } = d.drape, grid = net(d.drape.grid), K = grid.length, N = grid[0].length, at = (v) => of(d.pos, v), turn = (p) => Math.atan2(p[0], p[2] - z0);
   const hang = grid[0].map((v) => {
     const a = turn(at(v)); let best = Infinity, out;
     rim.forEach((u, i) => { const w = rim[(i + 1) % rim.length]; for (let t = 0; t <= 1; t += 0.125) { const g = turn(mix(at(u), at(w), t)) - a, far = Math.abs(Math.atan2(Math.sin(g), Math.cos(g))); if (far < best) { best = far; out = [u, w, t]; } } });
@@ -98,7 +109,7 @@ function pattern(b, d) {
 /**
  * Places the skirt's points for this pose: returns a function that fills `sink` and `press` of the dressed mesh `d` (these points follow
  * the pelvis, and are moved from there). `out`: the posed mesh with nothing pressed; `carry(bone, point)`: where a bone takes a resting point.
- * `d.drape`: { grid: rows of points from the top down, each row once round, inner: the same for its second layer, low: the point where that
+ * `d.drape`: { grid: rows of points from the top down, each row once round (see finer), inner: the same for its second layer, low: the point where that
  * closes, rim: the edge above, z0: the middle from front to back }.
  */
 export function hangSkirt(b, d, out, carry) {
@@ -148,7 +159,7 @@ export function hangSkirt(b, d, out, carry) {
     for (let i = 0; i < N; i++) { const [x, z] = cloth.away[i], out = (p, q) => (p[0] - q[0]) * x + (p[2] - q[2]) * z, by = Math.min(0.3 * CM, out(R[N + i], R[i]) - 1.5 * CM) - out(X[N + i], top[i]); if (by > 0) for (let v = N + i, k = 1; v < X.length; v += N, k -= 0.3) { X[v][0] += x * by * k; X[v][2] += z * by * k; } }
     cover(cloth, X, skin, all, outward);
   }
-  const place = (v, p) => [v, sub(p, go(home, of(out, v)))], by = [...held, ...grid.flatMap((row, k) => row.map((v, i) => place(v, X[(k + 1) * N + i]))), ...inner.flatMap((row, k) => row.map((v, i) => place(v, I[k][i]))), place(low, C)];
+  const place = (v, p) => [v, sub(p, go(home, of(out, v)))], by = [...held, ...finer(Array.from({ length: X.length / N }, (_, k) => X.slice(k * N, (k + 1) * N))).flatMap((row, k) => row.map((p, i) => place(grid[k][i], p))), ...inner.flatMap((row, k) => row.map((v, i) => place(v, I[k][i]))), place(low, C)];
   const at = new Float32Array(uses.length * 3); for (let i = 0; i < uses.length; i++) for (let v = uses[i], c = 0; c < 3; c++) at[i * 3 + c] = out[v + c];
   const put = () => { for (const [v, p] of by) { d.sink.set(p, v * 3); d.press[v] = 1; } }; cloth.last = { key, at, put };
   return put;

@@ -16,7 +16,7 @@ const far = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i]
 if (process.argv.includes('--export')) {
   const { default: Module } = await import('manifold-3d'), { buildStl, EYE_H } = await import('../src/solid.js'), { solidify } = await import('../src/skin/mesh.js'), { land } = await import('../src/skin2/retarget.js'), { posesFor } = await import('./poses.mjs');
   const EXPORT = { mm: (32 / 96.57) * EYE_H, mount: 'none', press: 0 }, M = await Module(); M.setup(); let n = 0;
-  const whole = (p) => { body.set(p); return [0.2, 0.23, 0.27].some((h) => { const s = solidify({ pos: body.figure(), idx: body.worn.idx }, h, 0.01), r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], EXPORT); return r.solid && r.pieces === 1; }); };
+  const whole = (p) => { body.set(p); return [0.2, 0.23, 0.27].some((h) => { const s = solidify(body.surface(), h, 0.01), r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], EXPORT); return r.solid && r.pieces === 1; }); };
   for (const wear of arg('wear', ',tshirt+trousers+shoes+crop,jacket+tshirt+skirt+boots+long,zombie+tshirt+shorts').split(',').map((x) => x.split('+').filter(Boolean))) {
     body.wear(wear); poser.measure();
     for (const [id, pose] of Object.entries(posesFor(wear)).filter(([id], i) => i % of === part - 1 && (!only.length || only.includes(id)))) {

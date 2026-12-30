@@ -34,10 +34,10 @@ function openEdges(buf) {
 let bad = 0, runs = 0, slow = 0; const meshes = [], away = [];
 const M = opt('mesh') ? null : await Module(); M?.setup();
 for (const n of names) {
-  body.set(body.handed.lost ? land(body, every[n]) : every[n]); const idx = body.worn.idx;
+  body.set(body.handed.lost ? land(body, every[n]) : every[n]);
   if (n === 'standing' || n === 'walk') for (const id of Object.keys(PROPS)) for (const s of 'lr') if (!body.handed.lost?.['arm_' + s] && !fitting(body, s, id).length) { bad++; console.log(`  PROBLEM ${LOOK} ${n}: no room for any grip of the ${id} in hand ${s}`); }
   for (const set of sets) {
-    const t = performance.now(), held = holdAll(body, set); slow = Math.max(slow, performance.now() - t); const pos = body.figure();      // the hands close round what they hold
+    const t = performance.now(), held = holdAll(body, set); slow = Math.max(slow, performance.now() - t); const { pos, idx } = body.surface();      // the hands close round what they hold
     const label = `${LOOK} ${set.l || '-'}/${set.r || '-'} ${body.wearing.join('+') || 'bare'} ${n}`, solids = [...held.l, ...held.r];
     for (const s of 'lr') if (set[s] && !body.handed.lost?.['arm_' + s] ) { if (!held[s].length) { bad++; console.log(`  PROBLEM ${label}: the ${set[s]} is gone`); } if (body.crowded[s]) away.push(`${n} ${s} ${set[s]}`); }
     for (const s of solids) { const i = inspect(s); if (i.badEdges || (i.pieces !== 1 && s.part !== WEB)) { bad++; console.log(`  PROBLEM ${label}: a solid with ${i.badEdges} open edges, ${i.pieces} pieces`); } }

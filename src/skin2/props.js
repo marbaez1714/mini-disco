@@ -1,4 +1,4 @@
-// Props: one in each hand, or none. A prop is a few closed solids with big flat facets. It is laid in the palm here, sunk in a little,
+// Props: one in each hand, or none. A prop is a few closed solids (solids.js), made smooth when they are drawn and exported (`fine`). It is laid in the palm here, sunk in a little,
 // so prop and hand print as one piece; then the fingers and thumb close round it (grip.js).
 // Everything is worked out in the hand's own terms, [along the fingers, out of the palm, towards the thumb], in units of
 // the man's hand (his fingertips are 11.4 from the wrist), so one entry fits both hands and all three bodies. The props themselves are
@@ -19,38 +19,17 @@
 // `upright`: it is best kept that way up, so a hand that takes it starts with a grip that does; `room`: how much of the prop may be inside the body before it counts as in the way.
 import * as THREE from 'three';
 import { FANTASY } from './props-fantasy.js';
-import { everyday } from './props-everyday.js';
-import { more } from './props-more.js';
+import { EVERYDAY } from './props-everyday.js';
+import { MORE } from './props-more.js';
 import { applyGrips, close, feels, handShape, places, skin, weld } from './grip.js';
 import { SOFT } from './hair-more.js';
+import { smoother } from './smooth.js';
+import { hose, corners, domed, loft, oblong, round, rounded, SOFT as EASY, spun, tube } from './solids.js';
 import { about, ALONG, crook, fist, held, hugged, hung, OUT, swung, THUMB, tray, V } from './ways.js';
+import { Tree } from './tree.js';
 import { web } from './web.js';
 
 export const HANDS = { l: 'Left', r: 'Right' };
-
-// --- solids: closed, a few points each -----------------------------------------------------------------------------------
-/** Rings of points joined up, closed at both ends. Every ring has the same number of points and is convex. */
-function loft(rings) {
-  const n = rings[0].length, idx = [];
-  for (let r = 0; r + 1 < rings.length; r++) for (let i = 0; i < n; i++) { const a = r * n + i, b = r * n + (i + 1) % n; idx.push(a, b, b + n, a, b + n, a + n); }
-  const top = (rings.length - 1) * n; for (let i = 1; i + 1 < n; i++) idx.push(0, i + 1, i, top, top + i, top + i + 1);
-  return { pts: rings.flat(), idx };
-}
-/** A ring round the upright axis: `n` corners, `r` from the middle of a side. */
-const round = (n, r, y) => Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n) * 2 * Math.PI, k = r / Math.cos(Math.PI / n); return V(Math.cos(a) * k, y, Math.sin(a) * k); });
-const oblong = (x, z, y) => [V(-x, y, -z), V(x, y, -z), V(x, y, z), V(-x, y, z)];
-/** A bar along a bent line in the x-y plane, `t` thick that way and `w` thick across, with mitred corners. */
-function bar(line, t, w = t) {
-  const at = line.map(([x, y]) => V(x, y, 0));
-  return loft(at.map((p, i) => {
-    const a = (at[i - 1] ? p.clone().sub(at[i - 1]) : at[1].clone().sub(p)).normalize(), b = (at[i + 1] ? at[i + 1].clone().sub(p) : a.clone()).normalize();
-    const m = a.clone().add(b).normalize(), side = V(-m.y, m.x, 0).multiplyScalar(t / 2 / m.dot(a)), z = V(0, 0, w / 2);
-    return [p.clone().add(side).add(z), p.clone().add(side).sub(z), p.clone().sub(side).sub(z), p.clone().sub(side).add(z)];
-  }));
-}
-
-/** A round bar along the x axis: the axle of what swings, so it lies the same in the hand whichever way it hangs. */
-const tube = (r, half) => loft([-half, half].map((x) => round(8, r, 0).map((p) => V(x, p.x, p.z))));
 
 // --- the first props ------------------------------------------------------------------------------------------------------
 const SIZE = 1;
@@ -58,8 +37,8 @@ const SIZE = 1;
 // Mug: 0 to TALL upright, its handle towards +x. Two fingers go through the handle: LOOP is the middle of its bar, between ARMS up and down.
 const TALL = 7.8, WIDE = 2.6, LOOP = WIDE + 2.95, ARMS = [1.3, 6.6], EAR = 1.5;
 const mug = [
-  loft([round(12, WIDE - 0.35, 0), round(12, WIDE, TALL), round(12, WIDE - 1.35, TALL), round(12, WIDE - 1.5, TALL - 1.8)]),
-  bar([[WIDE - 1, ARMS[1]], [LOOP, ARMS[1]], [LOOP, ARMS[0]], [WIDE - 1, ARMS[0]]], EAR, 1.7),
+  spun(20, [[0, WIDE - 0.75], [0.35, WIDE - 0.35], [0.9, WIDE - 0.3], [TALL - 0.8, WIDE], [TALL - 0.3, WIDE], [TALL, WIDE - 0.32], [TALL, WIDE - 1.05], [TALL - 0.3, WIDE - 1.35], [TALL - 0.8, WIDE - 1.4], [TALL - 2, WIDE - 1.5]], { crisp: EASY }),
+  hose(rounded([[WIDE - 1, ARMS[1]], [LOOP, ARMS[1]], [LOOP, ARMS[0]], [WIDE - 1, ARMS[0]]], 1.5), EAR / 2, { wide: 1.15 }),
 ];
 /** By its handle, the first two fingers through it. */
 const byEar = ({ palm, between }) => [[0, 0], [10, 0], [-10, 0], [0, 15], [0, -15], [10, 15], [-10, 15], [20, 0]].map(([a, b]) => {
@@ -68,24 +47,23 @@ const byEar = ({ palm, between }) => [[0, 0], [10, 0], [-10, 0], [0, 15], [0, -1
 });
 
 // Phone: x across, y along, z out of the screen; its back is at 0.
-const card = (x, y, z, cut) => [[-x + cut, -y], [x - cut, -y], [x, -y + cut], [x, y - cut], [x - cut, y], [-x + cut, y], [-x, y - cut], [-x, -y + cut]].map(([a, b]) => V(a, b, z));
-const PW = 2.6, PH = 5.1, PT = 2.1, phone = [loft([card(PW, PH, 0, 0.9), card(PW, PH, PT, 0.9), card(PW - 0.75, PH - 0.9, PT, 0.5), card(PW - 0.75, PH - 0.9, PT - 0.5, 0.5)])];
+const PW = 2.6, PH = 5.1, PT = 2.1, card = ([z, d]) => corners(PW, PH, 0.95, d).map(([a, b]) => V(a, b, z));
+const phone = [loft([[0, 1.3], [0, 0.65], [0, 0.28], [0.28, 0], [0.7, 0], [PT - 0.7, 0], [PT - 0.28, 0], [PT, 0.28], [PT, 0.75], [PT - 0.5, 0.75]].map(card), EASY)];
 /** Its back on the fingers. `turn`: from along the fingers (0) to across the hand (90); `up`: how far it is pushed up along itself; `along`: how far from the wrist it lies. */
 const onFingers = ({ turn, up = 0, along = 7.1 }) => ({ pads }) => [0, 8, -8].flatMap((a) => [0, 0.2].map((d) => { const z = about(OUT, THUMB, -4), y = about(about(ALONG, THUMB, -4), z, -turn - a); return { ...held(V(along, pads - 0.1 - d, 0).addScaledVector(y, up), y, y.clone().cross(z)), z }; }));
 
 // Walking stick: its handle along x, the shaft down from the origin.
 const CANE = 1.45;
 const stick = ({ length }) => [
-  loft([round(6, CANE - 0.05, -length), round(6, CANE - 0.05, 0.4)]),
-  loft([[-1.9, CANE - 0.35], [-1.2, CANE], [8, CANE], [9, CANE - 0.35]].map(([x, r]) => round(6, r, 0).map((p) => V(x, p.x, p.z)))),
+  spun(12, [[-length, CANE - 0.05], [0.4, CANE - 0.05]]),
+  loft(domed(-1.9, 9, CANE, 0.6).map(([x, r]) => round(12, r, 0).map((p) => V(x, p.x, p.z))), EASY),
 ];
 
 // Shopping bag: the strap's top bar is at the origin and the bag hangs below it.
 const DROP = 5.6, DEEP = 12;
 const bag = [
   loft([oblong(5.8, 2.5, -DROP - DEEP), oblong(6.6, 3, -DROP), oblong(5.3, 1.65, -DROP), oblong(5.2, 1.55, -DROP - 1.6)]),
-  tube(1.1, 5.9),
-  ...[-1, 1].map((s) => bar([[5.1 * s, -DROP - 3], [4.9 * s, 0.8]], 2, 2.2)),
+  hose(rounded([[-5, -DROP - 3], [-5, 0], [5, 0], [5, -DROP - 3]], 2), 1.1),
 ];
 
 // --- the props and their grips --------------------------------------------------------------------------------------------
@@ -116,8 +94,8 @@ export const PROPS = {
     under: { label: 'From below', ways: tray({ foot: DROP + DEEP, x: THUMB }), hold: { fingers: 'flat', thumb: 'meet' } },
   } },
   ...FANTASY,
-  ...everyday({ loft, round, bar, tube }),
-  ...more({ loft, round }),
+  ...EVERYDAY,
+  ...MORE,
 };
 /** What a hand holds, 'mug:rim', taken apart: { id, way, prop, grip }; null if it is empty or not known. A prop without a grip we know has its first one. */
 export function heldAs(what) {
@@ -257,15 +235,24 @@ function frame(body, s) {
 }
 /** How long the part of a stick below the hand is to stand on the floor, `reach` away along it: within these shares of its own length. Further off it is as long as it was. */
 const SHORT = 0.75, LONGER = 1.15, standing = (own, reach) => (reach < own * LONGER ? Math.max(own * SHORT, reach) : own * Math.max(1, 2 * LONGER - reach / own));
+const easing = new Map(), eased = new WeakMap();
+/** A solid of prop `id` made smooth (smooth.js). How that is done is worked out once for each `part` of a prop: a stick or an umbrella is made anew with every length, but has the same triangles as long as it has as many points. */
+function fine(id, part, solid) {
+  if (!eased.has(solid)) {
+    const key = `${id}#${part}#${solid.pts.length}`, flat = new Float32Array(solid.pts.length * 3); solid.pts.forEach((p, i) => set(flat, i * 3, p)); if (!easing.has(key)) easing.set(key, smoother(solid.idx, flat, () => solid.crisp));
+    const { idx, put } = easing.get(key), P = put(flat); eased.set(solid, { pts: points(P), idx });
+  }
+  return eased.get(solid);
+}
 /** What hand `s` holds in the body as it is posed now: `solids`, closed, [{pos, idx}] in the world, the `grip` of the hand on it, and its webbing.
  *  `crowded`: whether too much of it is inside the figure or under the floor; `around`: the figure, from `surroundings`. */
 function hold(body, s, what, around, quick = false) {
-  const { prop, grip: { swings, stands } } = what, { g: fixed, grip } = settle(body, what), { scale, up, world } = frame(body, s); let g = swings ? swung(fixed, up) : fixed;
+  const { id, prop, grip: { swings, stands } } = what, { g: fixed, grip } = settle(body, what), { scale, up, world } = frame(body, s); let g = swings ? swung(fixed, up) : fixed;
   if (stands) { const fall = g.y.dot(up), high = world(g.o.clone()).y, reach = fall > 0.25 ? high / fall / scale / SIZE : Infinity; g = { ...g, [stands]: standing(g[stands], reach) }; }
   const solids = prop.solids(g), out = []; let all = 0, gone = 0;
   solids.forEach((solid, part) => {
     const F = feelers(solid), p = V(); for (let i = 0; i < F.length; i += 3) { world(p.copy(put(g, V(F[i], F[i + 1], F[i + 2])))); all++; if (p.y < 0 ? !stands : inside(around, s, p)) gone++; }
-    const at = solid.pts.map((q) => world(put(g, q))), { pts, idx } = cutOff(at, solid.idx), vol = volume(pts, idx), pos = new Float32Array(pts.length * 3); pts.forEach((q, i) => set(pos, i * 3, q));
+    const smooth = fine(id, part, solid), at = smooth.pts.map((q) => world(put(g, q))), { pts, idx } = cutOff(at, smooth.idx), vol = volume(pts, idx), pos = new Float32Array(pts.length * 3); pts.forEach((q, i) => set(pos, i * 3, q));
     if (Math.abs(vol) > 0.05) out.push({ pos, idx: Uint32Array.from(vol < 0 ? idx.toReversed() : idx), vol: Math.abs(vol), part });
   });
   const under = out.some(({ pos }) => pos.some((v, i) => i % 3 === 1 && v < 0));
@@ -297,24 +284,26 @@ function cutOff(at, idx) {
 function attached(solids, palm, reach) {
   const all = solids.flatMap((s) => split(s)).map((s) => { const lo = [Infinity, 0, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (const i of s.idx) for (let d = 0; d < 3; d++) { const v = s.pos[i * 3 + d]; lo[d] = Math.min(lo[d], d === 1 ? Math.max(0, v) : v); hi[d] = Math.max(hi[d], v); } return { s, lo, hi }; }).filter(({ hi }) => hi[1] > 0.05);
   const c = palm.toArray(), far = ({ lo, hi }) => Math.hypot(...c.map((v, d) => Math.max(lo[d] - v, 0, v - hi[d]))), near = all.toSorted((a, b) => far(a) - far(b))[0], on = new Set(near && far(near) < reach ? [near] : []);
-  for (const a of on) for (const b of all) if (!on.has(b) && a.lo.every((v, d) => v < b.hi[d] && b.lo[d] < a.hi[d]) && (dips(a.s, b.s) || dips(b.s, a.s))) on.add(b);
+  for (const a of on) for (const b of all) if (!on.has(b) && a.lo.every((v, d) => v < b.hi[d] && b.lo[d] < a.hi[d]) && (dips(a, b) || dips(b, a))) on.add(b);
   return all.filter((a) => on.has(a)).map((a) => a.s);
 }
-/** Whether an edge of solid `a` is in solid `b` anywhere above the floor. */
+/** Whether an edge of solid `a` is in solid `b` anywhere above the floor. They are the smooth solids, thousands of short edges: so it only looks where `b` is, with a tree, and once at each point. */
 function dips(a, b) {
-  for (let t = 0; t < a.idx.length; t++) {
-    const i = a.idx[t] * 3, j = a.idx[t % 3 === 2 ? t - 2 : t + 1] * 3; if (i > j) continue;      // every edge once
-    for (let k = 0; k <= 12; k++) { const [x, y, z] = [0, 1, 2].map((d) => a.pos[i + d] + (a.pos[j + d] - a.pos[i + d]) * (k / 12)); if (y > 0.05 && within(b, x, y, z)) return true; }
+  const { lo, hi } = b, P = a.s.pos, idx = a.s.idx, tree = b.tree ??= new Tree(b.s), seen = new Uint8Array(P.length / 3), at = (x, y, z) => y > 0.05 && x > lo[0] && x < hi[0] && y < hi[1] && z > lo[2] && z < hi[2] && within(b.s, tree, x, y, z);
+  for (let t = 0; t < idx.length; t++) {
+    const v = idx[t], w = idx[t % 3 === 2 ? t - 2 : t + 1], i = v * 3, j = w * 3; if (!seen[v]) { seen[v] = 1; if (at(P[i], P[i + 1], P[i + 2])) return true; }
+    if (v > w) continue; const dx = P[j] - P[i], dy = P[j + 1] - P[i + 1], dz = P[j + 2] - P[i + 2], n = Math.min(12, Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) / 0.5));      // every edge once
+    for (let k = 1; k < n; k++) if (at(P[i] + dx * k / n, P[i + 1] + dy * k / n, P[i + 2] + dz * k / n)) return true;
   }
   return false;
 }
 /** Whether a point is in a closed solid: a line up from it comes out once more often than it goes in. */
-function within({ pos, idx }, x, y, z) {
+function within({ pos, idx }, tree, x, y, z) {
   let odd = false;
-  for (let t = 0; t < idx.length; t += 3) {
-    const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3], side = (i, j) => (pos[j] - pos[i]) * (z - pos[i + 2]) - (pos[j + 2] - pos[i + 2]) * (x - pos[i]), u = side(b, c), v = side(c, a), w = side(a, b), all = u + v + w;
-    if (all && (u > 0) === (v > 0) && (v > 0) === (w > 0) && (u * pos[a + 1] + v * pos[b + 1] + w * pos[c + 1]) / all > y) odd = !odd;
-  }
+  tree.along(x, y, z, 0, 1, 0, (t) => {
+    const a = idx[t * 3] * 3, b = idx[t * 3 + 1] * 3, c = idx[t * 3 + 2] * 3, side = (i, j) => (pos[j] - pos[i]) * (z - pos[i + 2]) - (pos[j + 2] - pos[i + 2]) * (x - pos[i]), u = side(b, c), v = side(c, a), w = side(a, b), all = u + v + w;
+    if (all && (u > 0) === (v > 0) && (v > 0) === (w > 0) && (u * pos[a + 1] + v * pos[b + 1] + w * pos[c + 1]) / all > y) odd = !odd; return Infinity;
+  });
   return odd;
 }
 const points = (pos) => Array.from({ length: pos.length / 3 }, (_, i) => V(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
@@ -330,7 +319,7 @@ export function fitting(body, s, id) {
   const work = () => { const around = surroundings(body); const of = (way) => ({ way, ...hold(body, s, heldAs(`${id}:${way}`), around, true) }), list = Object.keys(PROPS[id].grips).map(of).filter((x) => !x.crowded); if (PROPS[id].upright) list.sort((a, b) => Math.round(a.lean * 2) - Math.round(b.lean * 2)); return list.map((x) => x.way); }; return body.fitted ? body.fitted(work) : work();
 }
 /** For pictures: a prop by itself, upright, and which way its top points in the hand's terms in this grip. */
-export function onShow(body, held) { const what = heldAs(held), { g } = settle(body, what); return { solids: what.prop.solids(g).map(({ pts, idx }) => ({ pts, idx: volume(pts, idx) < 0 ? idx.toReversed() : idx })), top: g.y }; }
+export function onShow(body, held) { const what = heldAs(held), { g } = settle(body, what); return { solids: what.prop.solids(g).map((solid, i) => fine(what.id, i, solid)).map(({ pts, idx }) => ({ pts, idx: volume(pts, idx) < 0 ? idx.toReversed() : idx })), top: g.y }; }
 /** The webbing between the hand and what it holds (web.js), in the world, as one more solid; none if there is nothing to fill. */
 function webbing(body, m, grip, world) {
   const w = web(holders(body), m.hands.l, grip); if (!w) return [];

@@ -40,7 +40,7 @@ console.log('pose                 closed pieces triangles  size (mm)            
 for (const [id, p] of Object.entries(poses)) {
   const t = performance.now();
   body.set(p);
-  const s = solidify({ pos: body.skin(), idx: body.data.idx }, 0.3);
+  const s = solidify(body.surface(body.skin(), body.data), 0.3);
   const r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], { mm: MM, mount: 'none' });
   const stl = readStl(r.stl), ok = r.solid && r.pieces === 1 && stl.open === 0 && stl.vol > 0;
   if (!ok) bad++;

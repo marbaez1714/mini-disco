@@ -21,7 +21,7 @@ const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 /** The direction to look in, from the front (`yaw` 0) or round to the figure's left. */
 const from = (yaw, pitch) => V(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 
-// --- drawing: flat facets on nothing, SIZE by SIZE, as RGBA --------------------------------------------------------------------
+// --- drawing: the smooth surface on nothing, SIZE by SIZE, as RGBA --------------------------------------------------------------------
 /** `tris`: { p: [three points], c: [r, g, b], main }. Framed on the ones with `main`, or no closer than `least` units across. `roll` turns the picture. */
 function shoot(tris, dir, { least = 0, pad = 1.12, roll = 0, up = UP, light: lamp } = {}) {
   const f = dir.clone().normalize(), r = f.clone().cross(up).normalize().applyAxisAngle(f, roll), u = r.clone().cross(f), light = lamp ? r.clone().multiplyScalar(-0.45).addScaledVector(u, 0.75).addScaledVector(f, -0.65).normalize() : V(-0.45, 0.75, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, -1), dir.clone().setY(0).normalize())).addScaledVector(f, -0.65).normalize();
@@ -68,7 +68,7 @@ function small(rgba) {
 // --- what is in them ------------------------------------------------------------------------------------------------------------
 const solid = (pos, idx, c, main) => Array.from({ length: idx.length / 3 }, (_, t) => ({ p: [0, 1, 2].map((k) => V().fromArray(pos, idx[t * 3 + k] * 3)), c: hex(c(t)), main: main?.(t) }));
 /** The figure as it stands; `of`: the garment to look at. */
-function figure(body, of) { const pos = body.figure(), { idx, parts } = body.worn, tint = colours(body.worn); return solid(pos, idx, (t) => tint?.[t] || SKIN, (t) => !!of && (parts[t] === of || parts[t].startsWith(of + '.'))); }
+function figure(body, of) { const { pos, idx, of: from } = body.surface(), { parts } = body.worn, tint = colours(body.worn); return solid(pos, idx, (t) => tint?.[from(t)] || SKIN, (t) => { const part = parts[from(t)]; return !!of && (part === of || part.startsWith(of + '.')); }); }
 const body = new Body(), lib = library(new Poser(body)), shots = {}, HEAD = ['head', 'eyes', 'hair', 'beard'];
 body.wear(DRESSED).set(lib.stand); shots[`body-${LOOK}`] = shoot(figure(body), from(0.28, 0.06), { least: 108 });
 if (LOOK === 'Male') {
@@ -100,8 +100,8 @@ if (LOOK === 'Male') {
   const along = tip.clone().normalize(), out = b.marks.knuckle5_l.clone().sub(b.marks.knuckle2_l).cross(tip).normalize(); if (out.y > 0) out.negate(); const thumb = b.marks.knuckle2_l.clone().sub(b.marks.knuckle5_l).addScaledVector(along, -b.marks.knuckle2_l.clone().sub(b.marks.knuckle5_l).dot(along)).normalize();
   for (const v of [along, out, thumb]) v.applyQuaternion(q); const mid = body.at('hand_l').addScaledVector(along, tip.length() * 0.6), R = tip.length() * 0.95;
   for (const id of GRIPS) {
-    const c = PROP_COLOURS[heldAs(id).id], held = holdAll(body, { l: id, r: '' }).l, { top } = onShow(body, id), pos = body.figure(), { idx, main } = body.worn, shield = id.startsWith('shield'), tris = [];
-    for (let t = 0; t < idx.length; t += 3) if ([0, 1, 2].some((k) => arm.includes(main[idx[t + k]]))) tris.push({ p: [0, 1, 2].map((k) => V().fromArray(pos, idx[t + k] * 3)), c: hex(SKIN) });
+    const c = PROP_COLOURS[heldAs(id).id], held = holdAll(body, { l: id, r: '' }).l, { top } = onShow(body, id), { pos, idx, of } = body.surface(), { idx: facets, main } = body.worn, shield = id.startsWith('shield'), tris = [];
+    for (let t = 0; t < idx.length; t += 3) if ([0, 1, 2].some((k) => arm.includes(main[facets[of(t / 3) * 3 + k]]))) tris.push({ p: [0, 1, 2].map((k) => V().fromArray(pos, idx[t + k] * 3)), c: hex(SKIN) });
     for (const x of held) tris.push(...solid(x.pos, x.idx, () => (x.part === WEB ? SKIN : Array.isArray(c) ? c[x.part] : c)));
     const near = /^(mug|phone|book)/.test(id) ? 0.78 : 1, kind = shield ? 'z' : ['x', 'y', 'z'].sort((a, b) => Math.abs(top[b]) - Math.abs(top[a]))[0], up = kind === 'x' ? along.clone().multiplyScalar(Math.sign(top.x)) : kind === 'y' ? out.clone().multiplyScalar(Math.sign(top.y)) : thumb;
     const dir = kind === 'y' ? thumb.clone().negate().addScaledVector(up, -0.3).addScaledVector(along, -0.35) : out.clone().multiplyScalar(BEHIND.includes(id) ? 1 : -1).addScaledVector(up, -0.35).addScaledVector(kind === 'z' ? along : thumb, kind === 'z' ? -0.45 : -0.45);

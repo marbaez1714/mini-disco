@@ -1,6 +1,6 @@
 # Mini Muster
 
-Make low-poly people for 3D printing. Pick a body, dress it up, put something in its hands, strike a pose and export an STL.
+Make little people for 3D printing. Pick a body, dress it up, put something in its hands, strike a pose and export an STL.
 
 **[Try it in your browser](https://marbaez1714.github.io/mini-disco/)**, or download `dist/mini-muster.html` and open it. It is a single file and works offline.
 

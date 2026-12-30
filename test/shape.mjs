@@ -52,7 +52,7 @@ for (const shape of mine) {
     } catch (e) { oops(tag, set.join('+'), e.message); }
   }
   for (const set of outfits) for (const p of [{ id: 'standing', pose: lib.stand }, ...lib.list.filter((x) => all || ['hips', 'kneel', 'splits', 'hero'].includes(x.id))]) {
-    let r; try { body.wear(set).set(p.pose); for (const h of [0.2, 0.23, 0.27]) { const s = solidify({ pos: body.figure(), idx: body.worn.idx }, h, 0.01); r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], EXPORT); if (r.solid && r.pieces === 1) break; } } catch (e) { oops(tag, set.join('+'), p.id, e.message); continue; }
+    let r; try { body.wear(set).set(p.pose); for (const h of [0.2, 0.23, 0.27]) { const s = solidify(body.surface(), h, 0.01); r = buildStl(M, [{ pos: s.pos, idx: s.idx, bone: 'hips', type: 'body' }], EXPORT); if (r.solid && r.pieces === 1) break; } } catch (e) { oops(tag, set.join('+'), p.id, e.message); continue; }
     runs++; if (!r.solid || r.pieces !== 1) oops(tag, set.join('+'), p.id, `closed ${r.solid}, ${r.pieces} pieces`);
   }
 }
