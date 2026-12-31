@@ -98,7 +98,7 @@ const FUN = [
     .feet({ l: { x: 2.5, z: 0, turn: 10 }, at: [0.5, 0], drop: 0.6 }).kick('r', [0.12, 0.12, 1], [0, -0.95, -0.25], { toe: 45 })
     .bendArm('l', [0.9, 0.35, 0.15], [0.55, 0.8, 0.1], PALM.down, [0.75, -0.65, 0.1]).bendArm('r', [0.9, 0.35, 0.15], [0.55, 0.8, 0.1], PALM.down, [0.75, -0.65, 0.1])],
   ['hero', 'Hero landing', (k) => {
-    k.trunk({ pelvis: [54, 0, 10], spine: [22, 10, 10], look: [8, 0, 0] }).hands({ l: 'flat', r: 'flat' }).kick('l', [0.3, -0.46, 0.84], [0.05, -0.14, -1], { toe: 40 }).sit('calf_l', 'foot_l').foot('r', { x: 18, z: 9, turn: 40, knee: [1, 0.6, 0.8] });
+    k.trunk({ pelvis: [54, 0, 10], spine: [22, 10, 10], look: [8, 0, 0] }).hands({ l: 'flat', r: 'flat' }).kick('l', [0.3, -0.36, 0.84], [0.05, -0.14, -1], { toe: 40 }).sit('calf_l', 'foot_l').foot('r', { x: 18, z: 11, turn: 40, knee: [1, 0.6, 0.8] });
     k.lean('r', [-0.35, 0, 1], { straight: 0.92, fingers: [-0.4, 0, 1], elbow: [1, 0.2, 0] });
     k.hand('l', [0.7, 0.42, -0.5], PALM.back, { elbow: [0, 0.6, -1] });
   }],

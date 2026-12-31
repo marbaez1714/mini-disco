@@ -10,9 +10,13 @@ four-sided face flat. A coarser or finer body is one number, `LEAST` (rows with 
 A-pose, facing -Y, feet on the floor. The facets are only the control mesh: the app makes a smooth surface of them (`src/skin2/smooth.js`) and first eases out the ridges between them (`calm`; not on hands, feet and face). Back views are not referenced: they were designed here.
 The woman's neck is 3 cm shorter than her reference: `NECK` in `female.py`. The head comes down whole and nothing below the neck changes; lower her height in `BODIES` by the same share (`build.py`). It is taken
 out after `refine.py` has cut the mesh, so the other bodies stay exactly as they are.
-Her arms and legs are thickened for printing in the same way, loop by loop: `THICK` in `female.py`. At 32 mm (the man's height) her elbows are 1.6 mm thick, her knees 1.8 mm and her wrists
-1.3 mm, like his. The wrist loop (`R`) is also the root of the thumb: much more than 1.05 there changes how she holds a shield (`node test/grip.mjs`).
-Below the calf the leg is a straight column into the foot, so prints have no thin ankle; keep it that way when editing `d`, `g_` and `a`.
+Her arms and legs are thickened for printing in the same way, loop by loop: `THICK` in `female.py`. At 32 mm (the man's height) her elbows and ankles are 1.6 mm thick, her knees 1.7 mm and her wrists
+1.5 mm, much like his. The wrist loop (`R`) is also the root of the thumb: much more than 1.05 there changes how she holds a shield (`node test/grip.mjs`).
+The drawings are fashion and hero figures: pinched waists, short upper arms, long forearms, shins like pipes. `FORM` in each body's file (`proportion.py`, the last step, after `refine.py`) evens that out: knee at about 0.30 of the height, crotch at
+0.49 (0.52 on the woman), about seven and a half heads to the height. These are still a little longer in the leg than real people: with average measurements the figures looked squat and droopy. Change a body's proportions there; `FORM=0` in the environment leaves it out.
+Shoulders: `rig.py` puts the joint in the middle of the arm's own thickness (`sh.x`), and the side of the chest follows the arm only a little (`ax`, `am`, `l1`, `r3`, `s22` in the weights). Farther out, or tied closer, a raised arm sinks into a dent below the shoulder and pulls a flap of skin along under the armpit.
+`cap`, `top` and `shoulder` in `FORM` shape the muscle and the bone over the joint; much more `cap` gives a hanging arm the look of an ape's. After any change look at the figure in a T-pose and with the arms up, dressed and in colour, next to the old one: standing, these faults do not show.
+Below the calf the leg narrows to the ankle, but only as far as prints allow: 1.5 mm at 32 mm on the thinnest (the man). Do not go thinner in `loops`.
 Feet are about 31 cm long with a low forefoot, a leading big toe and five toes (`TOES`): shorter, or with a single gap in front, they look like hoofs.
 Face points are named `X…` (eyes, mouth, lips, chin, jaw, ear hollow), the finer hand points `H…` (knuckles, pads, finger and thumb rings); `refine.py` leaves both uncut.
 Keep the eyes' mean height where it is (167.22 on the man): the app takes its scale from it.
@@ -38,6 +42,7 @@ The export there is the bare figure at one size (the male standing is 32 mm): no
 |---|---|
 | `bases/topology.py` | The named points and the faces between them, shared by every body |
 | `bases/male.py`, `female.py`, `heavy.py` | Where each point sits, in cm on a 180 cm figure. Edit these to change a shape |
+| `bases/proportion.py` | Gives the finished bodies the proportions of people (`FORM` in each body's file) |
 | `bases/fit.py` | Fits the male's limb loops to the female and heavy outlines |
 | `bases/build.py` | Builds and checks a mesh; `BODIES` holds the standing heights |
 | `bases/rig.py` | The skeleton (the app's 23 bones, `MM_Rig_Male/Female/Heavy`): joints from each body's loops, one set of hand-set weights for all three |

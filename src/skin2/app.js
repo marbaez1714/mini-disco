@@ -78,6 +78,7 @@ if (saved?.shape) refit(saved.shape);
 // clothes: &wear=tshirt,shorts in the address, else the last choice; nothing to start with
 const WEAR_KEY = 'mini-muster-skin-wear', asked = new URLSearchParams(location.search).get('wear');
 { const last = recall(WEAR_KEY, PART); body.wear(asked === null ? last : asked.split(',')); } if (body.base !== plain) { rebuilt(); if (!valid(saved?.pose)) body.set(pose = copyPose(lib.stand)); }
+body.set(pose = standing(pose));
 // a whole outfit (the hazmat suit) takes the place of all other clothes; what was worn before comes back when it is taken off
 const UNDER_KEY = 'mini-muster-skin-wear-under', outfitOn = () => body.wearing.some((x) => GARMENTS[x].slot === 'outfit');
 let under = tidy([recall(UNDER_KEY, PART) ?? []].flat());
@@ -322,6 +323,8 @@ function version(plain, way) {
 }
 /** Nobody sinks through the floor or floats above it. */
 function grounded(p) { return land(body, p); }
+/** A pose that was kept: back on the floor if it was made when the bodies had other proportions, or else just as it is. */
+function standing(p) { body.set(p); return Math.abs(body.lowest()) > 0.1 ? grounded(p) : p; }
 
 // --- pointer ---------------------------------------------------------------------------------------------------------------
 let drag = null, over = null; const posing = () => drag?.mode === 'grab' || drag?.mode === 'turn', pointers = new Map();      // over: where the mouse is, looked at once a frame
@@ -616,7 +619,8 @@ const current = () => figs.find((f) => f.id === openId && f.look === LOOK);
 const setOpen = (id) => { openId = id; write(OPEN_KEY, id); };
 const dressed = (f) => [JSON.stringify(tidyShape(f.shape)), tidy(f.wear).join(), tidy(f.wear).some((x) => GARMENTS[x].slot === 'outfit') ? tidy(f.under ?? []).join() : '', ...Object.values(tidyHold(f.props))].join('|');
 const nowFigure = () => ({ look: LOOK, name, pose, shape: body.shape, wear: body.wearing, under: outfitOn() ? under : [], props: holding });
-const same = (f, g, alike = samePose) => f.look === g.look && f.name === g.name && dressed(f) === dressed(g) && alike(f.pose, g.pose);
+/** Their heights do not count: every figure stands on the floor, see `standing`. */
+const same = (f, g, alike = samePose) => f.look === g.look && f.name === g.name && dressed(f) === dressed(g) && alike({ ...f.pose, root: f.pose.root.with(1, g.pose.root[1]) }, g.pose);
 const BLANK = { look: LOOK, name: 'Figure', pose: STAND, wear: [], under: [], props: {} };
 /** Would opening another figure lose something? */
 const unsaved = () => { const n = nowFigure(); return !same({ ...n, name: BLANK.name }, BLANK, likePose) && !figs.some((f) => same(f, n)) && !(gone && same(gone.f, n)); };
@@ -652,7 +656,7 @@ function saveFigure(asNew) {
 function openFigure(f) {
   if (f.look !== LOOK) return layOut(f) ? changeBody(f.look) : refuse(`open ${f.name}`);      // another body: the page starts again with it, as the Body buttons do
   setOpen(f.id ?? null); gone = null; name = f.name; $('name').value = name; under = tidy(f.under ?? []); write(UNDER_KEY, under);
-  select(null); setShape(f.shape); wear(f.wear); hold(f.props); past.length = future.length = 0; buttons(); show(copyPose(f.pose)); follow(); drawFigures(); figPop.open(false); say(f.id ? `${name} opened` : 'New figure');
+  select(null); setShape(f.shape); wear(f.wear); hold(f.props); past.length = future.length = 0; buttons(); show(standing(copyPose(f.pose))); follow(); drawFigures(); figPop.open(false); say(f.id ? `${name} opened` : 'New figure');
 }
 function deleteFigure() {
   const f = current(); if (!f) return; const at = stored().findIndex((x) => x?.id === f.id);

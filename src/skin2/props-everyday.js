@@ -84,7 +84,7 @@ export const EVERYDAY = {
     edge: { label: 'By the edge', ways: pinch({ thick: BT, far: BW }), hold: { fingers: flat, thumb: 'meet' } },
     hugged: { label: 'At the side', ways: hugged({ far: BW, thick: BT, y: THUMB, x: ALONG.clone().negate(), side: -3.4 }), hold: { fingers: 'curl', thumb: { line: [1, 0, 0] } } },
     spine: { label: 'By the spine', ways: backed({ end: BW }), hold: { fingers: spread, thumb: 'meet' } },
-    tray: { label: 'On the palm', ways: pinch({ thick: BT, far: 1.4 }), hold: { fingers: 'flat', thumb: 'meet' } },
+    tray: { label: 'On the palm', ways: pinch({ thick: BT, far: 1.2 }), hold: { fingers: 'flat', thumb: 'meet' } },
   } },
   torch: { label: 'Torch', solids: () => torch, room: 0.25, grips: {
     point: { label: 'Pointing it', ways: fist({ r: 1.6, at: -1.5, lie: 45 }), hold: { fingers: [{ as: 'flat', lean: 14 }, 'wrap', 'wrap', 'wrap'], thumb: { on: [0, 0, -2.3] } } },
@@ -99,8 +99,8 @@ export const EVERYDAY = {
     under: { label: 'From below', ways: tray({ foot: 15.6, x: THUMB }), hold: { fingers: 'flat', thumb: 'meet' } },
   } },
   umbrella: { label: 'Umbrella', upright: true, solids: umbrella, room: 0.4, grips: {
-    down: { label: 'By the crook', stands: 'length', ways: crook({ r: 1.3, lean: 5 }), hold: { fingers: 'wrap', thumb: { line: [1, 0, 0] } } },
-    lean: { label: 'Leaning on it', stands: 'length', ways: crook({ r: 1.3, lean: 80 }), hold: { fingers: [{ lay: [0, -1, 0] }, 'wrap', 'wrap', 'wrap'], thumb: 'meet' } },
+    down: { label: 'By the crook', stands: 'length', ways: crook({ r: 1.3, lean: 5, more: { length: 1, least: 10.5 } }), hold: { fingers: 'wrap', thumb: { line: [1, 0, 0] } } },
+    lean: { label: 'Leaning on it', stands: 'length', ways: crook({ r: 1.3, lean: 80, more: { length: 1, least: 10.5 } }), hold: { fingers: [{ lay: [0, -1, 0] }, 'wrap', 'wrap', 'wrap'], thumb: 'meet' } },
     point: { label: 'Pointing it', ways: fist({ r: 1.3, at: -5.4, lie: 30, flip: true, more: { length: 0.95, least: 36 } }), hold: { fingers: 'wrap', thumb: 'lock' } },
     middle: { label: 'By the middle', ways: fist({ r: 2.1, at: -19, lie: 5, more: { length: 0.95, least: 36 } }), hold: { fingers: spread, thumb: 'meet' } },
   } },

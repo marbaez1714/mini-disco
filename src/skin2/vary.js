@@ -16,7 +16,8 @@ const TRIES = [2.1, 2.1, 2.1, 1.9, 1.9, 1.7, 1.7, 1.5, 1.5, 1.3, 1.3, 1.1, 1, 0.
 /** What of the body, as it is posed now, rests on what. */
 export function contacts(poser) {
   const { body } = poser, { main, count, idx } = body.data, { names } = body, P = body.skin(), lost = body.handed?.lost ?? {};
-  const low = {}; for (let v = 0; v < count; v++) { const n = names[main[v]]; low[n] = Math.min(low[n] ?? Infinity, P[v * 3 + 1]); }
+  const { head, pos } = body.data, wrist = (n, v) => { const a = head[n], c = head['hand_' + n.at(-1)], d = c.clone().sub(a); return V().fromArray(pos, v * 3).sub(a).dot(d) > 0.8 * d.lengthSq(); };      // under a flat hand it is down too, but then the forearm does not lie there
+  const low = {}; for (let v = 0; v < count; v++) { const n = names[main[v]]; if (P[v * 3 + 1] < FLOOR && n.startsWith('lowerarm') && wrist(n, v)) continue; low[n] = Math.min(low[n] ?? Infinity, P[v * 3 + 1]); }
   const down = (n) => low[n] < FLOOR, out = { gone: (k) => !!lost[k], feet: {}, legs: {}, hands: {}, lies: {}, props: {}, on: {} };
   for (const s of 'lr') {
     const leg = !lost['leg_' + s], arm = !lost['arm_' + s];
